@@ -1,0 +1,77 @@
+# Hugo + Hextra config for the CrushFTP wiki. Structure follows
+# github.com/imfing/hextra-starter-template.
+
+baseURL: https://markusmcnugen.github.io/docker-CrushFTP/
+title: CrushFTP Wiki
+locale: en-us
+enableRobotsTXT: true
+enableGitInfo: true
+
+module:
+  hugoVersion:
+    extended: true
+    min: 0.166.0
+  imports:
+    - path: github.com/imfing/hextra
+
+markup:
+  goldmark:
+    renderer:
+      unsafe: true
+  highlight:
+    noClasses: false
+
+menu:
+  main:
+    - identifier: docs
+      name: Docs
+      pageRef: /docs
+      weight: 1
+    - name: Search
+      weight: 2
+      params:
+        type: search
+    - name: GitHub
+      weight: 3
+      url: https://github.com/MarkusMcNugen/docker-CrushFTP
+      params:
+        icon: github
+
+params:
+  description: CrushFTP 10 and 11 or CrushMFT 27 in one container, installed into its volume and updated from the vendor at each start.
+
+  navbar:
+    displayTitle: true
+    displayLogo: true
+    logo:
+      path: images/logo.png
+      width: 28
+      height: 28
+
+  page:
+    width: wide
+    # A reader who picks the Docker Compose tab sees it in every tab group.
+    tabs:
+      sync: true
+
+  theme:
+    default: system
+    displayToggle: true
+
+  footer:
+    displayCopyright: true
+    displayPoweredBy: true
+
+  editURL:
+    enable: true
+    base: https://github.com/MarkusMcNugen/docker-CrushFTP/edit/main/wiki/content
+
+  search:
+    enable: true
+    type: flexsearch
+    flexsearch:
+      index: content
+      tokenize: forward
+
+  toc:
+    displayTags: true

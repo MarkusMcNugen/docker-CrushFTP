@@ -42,6 +42,11 @@ read_settings() {
     admin_user=${CRUSH_ADMIN_USER:-crushadmin}
     case $version in 10 | 11 | 27) ;; *) fail "CRUSHFTP_VERSION must be 10, 11 or 27, not $version" ;; esac
     case $upgrade in '' | 11 | 27) ;; *) fail "CRUSHFTP_UPGRADE must be 11 or 27, not $upgrade" ;; esac
+    case ${CRUSHFTP_UPDATES:-on} in
+        on | true | yes | 1) updates=on ;;
+        off | false | no | 0) updates=off ;;
+        *) fail "CRUSHFTP_UPDATES must be on or off, not $CRUSHFTP_UPDATES" ;;
+    esac
     case $puid in '' | *[!0-9]*) fail "PUID must be a number, not $puid" ;; esac
     case $pgid in '' | *[!0-9]*) fail "PGID must be a number, not $pgid" ;; esac
     case $admin_user in
@@ -387,7 +392,11 @@ main() {
             if [ -n "$upgrade" ]; then
                 log "CRUSHFTP_UPGRADE=$upgrade is not newer than the installed $(product "$major"); nothing to move"
             fi
-            update "$major" "$build"
+            if [ "$updates" = off ]; then
+                log "CRUSHFTP_UPDATES=off: $(product "$major") $build starts as it is, without a look for a newer build"
+            else
+                update "$major" "$build"
+            fi
         fi
     elif [ -f "$state/upgrade" ]; then
         major=$(cat "$state/upgrade")

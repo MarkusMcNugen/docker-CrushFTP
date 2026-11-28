@@ -1,0 +1,7 @@
+{{- /* The theme's favicon links without its SVG one: the CrushFTP logo
+exists only as a raster image, and the theme's favicon.svg is its own logo. */ -}}
+<link rel="icon shortcut" href="{{ "favicon.ico" | relURL }}" sizes="48x48" />
+<link rel="icon" href="{{ "favicon-16x16.png" | relURL }}" type="image/png" sizes="16x16" />
+<link rel="icon" href="{{ "favicon-32x32.png" | relURL }}" type="image/png" sizes="32x32" />
+<link rel="apple-touch-icon" href="{{ "apple-touch-icon.png" | relURL }}" sizes="180x180" />
+<link fetchpriority="low" href="{{ "site.webmanifest" | relURL }}" rel="manifest" />

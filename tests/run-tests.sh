@@ -397,6 +397,15 @@ scenario_update() {
         mkdir -p /v/backup/image && for t in 20200101-000000 20200102-000000 20200103-000000; do
             : >"/v/backup/image/11.5.5_1-before-11.5.5_2-$t.zip"; done' || die "the old backups could not be made"
 
+    start update-held -v "$volume:/config" -e CRUSHFTP_UPDATES=off
+    started update-held "update: the aged volume starts with CRUSHFTP_UPDATES=off" || return
+    capture logs update-held
+    expect "update: CRUSHFTP_UPDATES=off looks for no newer build" eval 'has "CRUSHFTP_UPDATES=off" && lacks "downloading"'
+    stop update-held
+    engine rm -f "$RUN_ID-update-held" >/dev/null
+    capture engine run --rm -v "$volume:/config" --entrypoint java "$IMAGE" "${HELPER[@]}" build /config
+    expect "update: a held volume keeps its build" eval 'has "$aged"'
+
     engine start "$RUN_ID-update" >/dev/null
     started update "update: the aged volume starts" || return
     capture logs update
@@ -465,6 +474,8 @@ scenario_volumes() {
     expect "volumes: an unknown CRUSHFTP_VERSION is refused" eval '((RC != 0)) && has "CRUSHFTP_VERSION must be 10, 11 or 27"'
     capture engine run --rm --name "$RUN_ID-memory" -e CRUSHFTP_MEMORY=lots "$IMAGE"
     expect "volumes: an unreadable CRUSHFTP_MEMORY is refused" eval '((RC != 0)) && has "CRUSHFTP_MEMORY takes a size"'
+    capture engine run --rm --name "$RUN_ID-updates" -e CRUSHFTP_UPDATES=maybe "$IMAGE"
+    expect "volumes: an unknown CRUSHFTP_UPDATES is refused" eval '((RC != 0)) && has "CRUSHFTP_UPDATES must be on or off"'
     start anonymous
     local i
     for ((i = 0; i < 30; i++)); do

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.2
+
+- A documentation site at markusmcnugen.github.io/docker-CrushFTP: a first-server tutorial, how-to guides, explanations and reference, built from `wiki/` on every push to main.
+- The logo is CrushFTP's current mark, with a transparent background, in the README and the Unraid template.
+- The README keeps what a reader decides on and points to the documentation for the rest.
+- `CRUSHFTP_UPDATES=off` holds the installed build: a start runs it without looking for a newer one. A new volume still gets its first download, and `CRUSHFTP_UPGRADE` still moves a volume.
+
 ## 2.0.1
 
 - A CrushFTP 10 start warns once that 10 is end of life; 2.0.0 warned twice at every start after the first.
