@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.3
+
+2.0.2's release stopped before its images were published; 2.0.3 carries its changes with these.
+
+- A volume the old image made is given to `PUID:PGID` entry by entry. The old image ran CrushFTP as root, and on Unraid the folder already belongs to `nobody:users`, so a start looked only at the folder, left root's files in place, and the update and the server then failed on them.
+- An update that cannot be installed changes nothing and the installed build starts, with a warning naming why; every folder a file goes into is checked before any file moves. A failed install on a new volume or a move stops the start.
+- The helper says what failed in a sentence, labeled like the start's own lines, rather than as a Java exception.
+- The start's labels are colored: `warning:` yellow, `error:` red. `NO_COLOR` set to anything turns colors off.
+- Every boot opens with a banner: CrushFTP's logo in the colors the console supports, its arrows lightened a little for dark consoles, then the image's name and version and its maintainer, and a newer image on Docker Hub if one is out. `IMAGE_BANNER` picks the colors or turns it off, and `IMAGE_UPDATE_CHECK=off` skips the question to Docker Hub.
+- CrushFTP's own `-A` prints class loader errors it recovers from; they are shown only when the administrator could not be written.
+- On CrushFTP 10 and 11, the BouncyCastle and Derby jars are put in place before the administrator is written.
+
 ## 2.0.2
 
 - A documentation site at markusmcnugen.github.io/docker-CrushFTP: a first-server tutorial, how-to guides, explanations and reference, built from `wiki/` on every push to main.

@@ -58,9 +58,14 @@ COPY rootfs/ /
 COPY --from=helper /out/ /usr/local/lib/crushftp-image/
 COPY --from=libraries /out/ /usr/local/lib/crushftp-image/libraries/
 
+# The release passes its tag as IMAGE_VERSION, which the boot banner shows.
+ARG IMAGE_VERSION=dev
+
 # Build contexts from Windows carry no Unix modes, so every mode is set here.
 RUN chmod 0755 /usr/local/bin/entrypoint /usr/local/bin/healthcheck /usr/local/lib/crushftp-image \
- && chmod 0644 /usr/local/lib/crushftp-image/*.class \
+        /usr/local/share/crushftp-image \
+ && chmod 0644 /usr/local/lib/crushftp-image/*.class /usr/local/share/crushftp-image/* \
+ && printf '%s\n' "$IMAGE_VERSION" >/usr/local/lib/crushftp-image/version \
  && java -cp /usr/local/lib/crushftp-image CrushImage newer 1.0.0_1 1.0.0_0
 
 ENV PUID=99 \

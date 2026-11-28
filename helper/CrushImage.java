@@ -11,9 +11,12 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -88,19 +91,44 @@ public final class CrushImage {
         try {
             status = run(args);
         } catch (Refusal refusal) {
-            System.err.println(refusal.getMessage());
+            say(refusal.getMessage());
             status = 2;
-        } catch (IOException | GeneralSecurityException failure) {
-            System.err.println(failure);
+        } catch (IOException failure) {
+            say(plain(failure));
+            status = 2;
+        } catch (GeneralSecurityException failure) {
+            say("a signature or checksum could not be checked: " + failure.getMessage());
             status = 2;
         } catch (InvocationTargetException failure) {
-            System.err.println("the administrator could not be written: " + failure.getCause());
+            say("the administrator could not be written: " + failure.getCause());
             status = 2;
         } catch (ReflectiveOperationException failure) {
-            System.err.println("the jar could not be run: " + failure);
+            say("the jar could not be run: " + failure.getMessage());
             status = 2;
         }
         System.exit(status);
+    }
+
+    /** Writes a line on standard error labeled as the start script labels its own, in color unless NO_COLOR is set. */
+    static void say(String text) {
+        String tag = System.getenv("NO_COLOR") == null || System.getenv("NO_COLOR").isEmpty()
+                ? "\033[36mcrushftp-image:\033[0m" : "crushftp-image:";
+        System.err.println(tag + " " + text);
+    }
+
+    /** A file error as a sentence: which path, and what stopped it. */
+    static String plain(IOException failure) {
+        if (failure instanceof AccessDeniedException denied) {
+            String path = denied.getOtherFile() != null ? denied.getOtherFile() : denied.getFile();
+            return path + " could not be written: permission denied";
+        }
+        if (failure instanceof NoSuchFileException missing) {
+            return missing.getFile() + " does not exist";
+        }
+        if (failure instanceof FileSystemException other && other.getFile() != null) {
+            return other.getFile() + " could not be changed: " + other.getReason();
+        }
+        return failure.getMessage() != null ? failure.getMessage() : "a file could not be read or written";
     }
 
     static int run(String[] args)
@@ -674,6 +702,14 @@ public final class CrushImage {
             }
             if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
                 throw new Refusal(relative + " in the install is a folder; nothing was changed");
+            }
+            Path existing = target.getParent();
+            while (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+                existing = existing.getParent();
+            }
+            if (!Files.isWritable(existing)) {
+                throw new Refusal(existing + " cannot be written by the user the image runs CrushFTP as,"
+                        + " so " + printable(relative) + " could not be put in place; nothing was changed");
             }
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                 replaced.add(relative);

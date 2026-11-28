@@ -18,6 +18,9 @@ Every variable the container reads. All are optional. A value the image does not
 | `PGID` | `100` | a whole number | The group the server runs as and the volume belongs to |
 | `CRUSH_ADMIN_PROTOCOL` | `http` | `http`, `https` | The protocol the health check uses |
 | `CRUSH_ADMIN_PORT` | `8080` | a port | The port the health check asks inside the container |
+| `IMAGE_BANNER` | `auto` | `auto`, `truecolor`, `256`, `16`, `plain`, `off` | The boot banner: the logo, the image's name and version and its maintainer; `auto` picks the colors from `COLORTERM` and `TERM`, 256 colors when they say nothing |
+| `IMAGE_UPDATE_CHECK` | `on` | `on`, `off` | At boot, asks Docker Hub, waiting up to 10 s, whether a newer image of the same major is out, and says so; `off` skips it |
+| `NO_COLOR` | empty | anything | Set to anything, the start's lines carry no colors ([no-color.org](https://no-color.org)) |
 | `TZ` | `UTC` | a zone name such as `Europe/Berlin` | The time zone of CrushFTP's log |
 
 The administrator variables apply only when the image makes or resets an administrator: the first one on a new volume, or once on a volume the old image made ([How To Set The Administrator](../../how-to/set-the-administrator/)). Later changes to them change nothing.

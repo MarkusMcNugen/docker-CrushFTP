@@ -23,14 +23,14 @@ Edit the container and set **Repository** to `markusmcnugen/crushftp:2`; the fol
 ## What the first start does
 
 ```text
-crushftp-image: giving /config to 99:100 (it belonged to 0:0); later starts skip this
+crushftp-image: giving /config to 99:100: <n> of its files and folders belonged to another user
 crushftp-image: /config holds CrushFTP 10 10.8.5_16
 crushftp-image: warning: CRUSH_ADMIN_PASSWORD holds a password everyone knows, which this image does not use; the administrator gets a random one instead
 crushftp-image: the administrator crushadmin: the old image set this administrator's password at every start; it gets its own once. Its password is in /config/admin-password.txt, readable by root only; sign in, change it, and delete the file if there is one
 ```
 
 - `/var/opt/CrushFTP10` leads to `/config`, so the folder is used where it is mapped.
-- The old image ran CrushFTP as root. The folder now belongs to uid 99 and gid 100, the user the server runs as, or to `PUID` and `PGID`.
+- The old image ran CrushFTP as root. Every file and folder in the volume now belongs to uid 99 and gid 100, the user the server runs as, or to `PUID` and `PGID`, even where Unraid had already given the folder itself to `nobody:users`. Only root's password file and the image's own records stay root's.
 - The old image set the administrator's password at every restart, to the template's `crushadmin` or to the literal text `NOT DISPLAYED!`, so anyone who knew it could sign in. The first start gives that administrator a new random password, once, in `admin-password.txt`, and never touches administrators again.
 - CrushFTP 10 stays: nothing moves the volume to a newer version unless `CRUSHFTP_UPGRADE` asks ([How To Move To A Newer Version](../move-to-a-newer-version/)).
 - BouncyCastle and Derby in `plugins/lib` are replaced with fixed releases; the statistics and sync databases keep their format ([CrushFTP 10's Libraries](../../reference/crushftp-10-libraries/)).

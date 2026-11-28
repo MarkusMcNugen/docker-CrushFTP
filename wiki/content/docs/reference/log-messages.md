@@ -23,7 +23,7 @@ Every line the start writes, in the order a start writes them. Each begins with 
 |---|---|
 | `error: <n> volumes are mapped onto /config (<paths>) ...` | more than one of `/config` and the paths that lead to it are mapped |
 | `warning: no host folder or named volume is mapped to /config, ...` | the volume is anonymous and goes with the container |
-| `giving /config to <uid>:<gid> (it belonged to <uid>:<gid>); later starts skip this` | the volume is given to `PUID:PGID` |
+| `giving /config to <uid>:<gid>: <n> of its files and folders belonged to another user` | those entries are given to `PUID:PGID`; root's password file and records stay root's |
 | `error: /config cannot be written by <uid>:<gid>; ...` | the storage refused the owner change |
 | `error: the program in /config cannot be read` | the installed jar is not one the image can read a build from |
 
@@ -47,6 +47,9 @@ Every line the start writes, in the order a start writes them. Each begins with 
 | `<build>: <n> files placed at the top` | CrushMFT 27 installed on a new volume or after a move |
 | `<build> is staged; CrushLauncher checks it and puts it at the top as it starts` | a CrushMFT 27 update |
 | `warning: no update this time; <version> <build> starts as it is` | the download failed |
+| `warning: the update could not be installed, for the reason above; nothing was changed, and the installed build starts as it is` | the line before names the folder or file that stopped it |
+| `warning: the update could not be staged, for the reason above; the installed build starts as it is` | CrushMFT 27 |
+| `error: <version> could not be installed in /config, for the reason above`, `error: <version> could not be staged ...`, `error: <version> could not be put at the top ...` | a new volume or a move whose install failed |
 | `error: <version> could not be downloaded, and this volume has nothing to run` | an empty volume and no download |
 | `error: /config holds settings or users but no CrushFTP or CrushMFT program; ...` | |
 

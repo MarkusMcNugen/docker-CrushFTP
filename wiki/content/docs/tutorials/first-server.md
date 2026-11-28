@@ -40,7 +40,7 @@ docker logs -f crushftp
 ```
 
 ```text
-crushftp-image: giving /config to 99:100 (it belonged to 0:0); later starts skip this
+crushftp-image: giving /config to 99:100: 1 of its files and folders belonged to another user
 crushftp-image: an empty volume: installing CrushMFT 27, its newest build
 crushftp-image: downloading https://www.crushftp.com/early27/CrushMFT27.zip
 crushftp-image: the download holds CrushMFT 27 27.0.0_2374, checked

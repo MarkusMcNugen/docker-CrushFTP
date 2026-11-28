@@ -354,6 +354,10 @@ scenario_legacy() {
         wait "$server"
         [ -f statsDB/service.properties ] && [ -f syncsDB/service.properties ]' ||
         die "the old image's volume could not be made"
+    engine run --rm -v "$volume:/v" -v "$PWD/tests:/tests:ro" python:3-alpine python3 /tests/age-build.py /v/CrushFTP.jar >/dev/null ||
+        die "the old image's build could not be made older"
+    # Unraid makes an appdata folder as nobody:users, so only its contents are root's.
+    engine run --rm -v "$volume:/v" --entrypoint chown "$IMAGE" 99:100 /v || die "the old image's folder could not be given to 99:100"
 
     start legacy -v "$volume:/var/opt/CrushFTP10" -e CRUSH_ADMIN_USER=crushadmin -e CRUSH_ADMIN_PASSWORD=crushadmin \
         -e CRUSH_ADMIN_PROTOCOL=http -e CRUSH_ADMIN_PORT=8080
@@ -365,6 +369,8 @@ scenario_legacy() {
     expect "legacy: the old administrator gets its own password once" has "the old image set this administrator's password at every start"
     expect "legacy: the template's crushadmin password is refused" has "CRUSH_ADMIN_PASSWORD holds a password everyone knows"
     expect "legacy: the shipped BouncyCastle and Derby jars are replaced" has "plugins/lib now holds bcpkix-jdk18on"
+    expect "legacy: the newer build is installed over the old image's root files" eval 'has "files placed" && lacks "the update could not be installed"'
+    expect "legacy: nothing is refused for its owner" eval 'lacks "Permission denied" && lacks "permission denied" && lacks "AccessDenied"'
     expect "legacy: CrushFTP 10 opens the old statistics database on Derby 10.17" booted legacy statsDB
     web_sign_in legacy crushadmin
     expect "legacy: the old password no longer signs in" lacks "<response>success</response>"
@@ -476,6 +482,29 @@ scenario_volumes() {
     expect "volumes: an unreadable CRUSHFTP_MEMORY is refused" eval '((RC != 0)) && has "CRUSHFTP_MEMORY takes a size"'
     capture engine run --rm --name "$RUN_ID-updates" -e CRUSHFTP_UPDATES=maybe "$IMAGE"
     expect "volumes: an unknown CRUSHFTP_UPDATES is refused" eval '((RC != 0)) && has "CRUSHFTP_UPDATES must be on or off"'
+    local esc=$'\e'
+    capture engine run --rm --name "$RUN_ID-banner" -e CRUSHFTP_VERSION=12 "$IMAGE"
+    expect "volumes: the banner names the image and its maintainer" eval 'has "CrushFTP dev" && has "by MarkusMcNugen, author and maintainer"'
+    capture engine run --rm --name "$RUN_ID-plain" -e NO_COLOR=1 -e CRUSHFTP_VERSION=12 "$IMAGE"
+    expect "volumes: NO_COLOR leaves every color out" eval 'has "by MarkusMcNugen" && lacks "$esc"'
+    capture engine run --rm --name "$RUN_ID-nobanner" -e IMAGE_BANNER=off -e CRUSHFTP_VERSION=12 "$IMAGE"
+    expect "volumes: IMAGE_BANNER=off leaves the banner out" eval 'lacks "MarkusMcNugen"'
+    # A stand-in for curl answers as Docker Hub's tag listing does, so the
+    # newer-image check runs without the network.
+    local tags='{"count":5,"next":null,"previous":null,"results":[{"name":"latest"},{"name":"2"},{"name":"2.10.0"},{"name":"2.9.1"},{"name":"3"}]}'
+    mkdir -p "$WORK/hub"
+    printf '#!/bin/sh\necho %s\n' "'$tags'" >"$WORK/hub/curl"
+    chmod 755 "$WORK/hub/curl"
+    printf '2.9.1\n' >"$WORK/hub/older"
+    printf '3.0.0\n' >"$WORK/hub/major"
+    capture engine run --rm --name "$RUN_ID-newer" -e CRUSHFTP_VERSION=12 -v "$WORK/hub/curl:/usr/bin/curl:ro" \
+        -v "$WORK/hub/older:/usr/local/lib/crushftp-image/version:ro" "$IMAGE"
+    expect "volumes: the banner names a newer image of the same major" \
+        eval 'has "a newer image, 2.10.0, is out: docker pull markusmcnugen/crushftp:2,"'
+    capture engine run --rm --name "$RUN_ID-major" -e CRUSHFTP_VERSION=12 -v "$WORK/hub/curl:/usr/bin/curl:ro" \
+        -v "$WORK/hub/major:/usr/local/lib/crushftp-image/version:ro" "$IMAGE"
+    expect "volumes: a major with no tag on Docker Hub yet starts as usual" \
+        eval 'has "CrushFTP 3.0.0" && has "CRUSHFTP_VERSION must be 10, 11 or 27" && lacks "a newer image"'
     start anonymous
     local i
     for ((i = 0; i < 30; i++)); do
