@@ -1,0 +1,30 @@
+# Changelog
+
+## 2.0.0
+
+The image is rebuilt from the ground up.
+
+### Versions
+
+- One image for CrushFTP 10 and 11 and CrushMFT 27, none of them inside it. An empty volume gets the version `CRUSHFTP_VERSION` names, CrushMFT 27 by default; an installed volume keeps its own.
+- At each start the installed version moves to the vendor's newest build: for 11 and 27 when the vendor's build page names a newer one, for 10 by downloading it and comparing. A download is installed only when the build inside it is newer. Updates to 10 and 11 zip the files they replace into `backup/image/`, keeping the newest 3; 27 updates are staged for CrushMFT's own launcher.
+- `CRUSHFTP_UPGRADE=11` or `27` moves a volume to a newer major version, setting the old program files aside in `backup/image/`.
+- CrushFTP 10.8.5's zip ships BouncyCastle under a name its code does not ask for, so SFTP and PGP could not start. The image supplies the jar under the asked name.
+
+### Security
+
+- The old image set the administrator's password to the literal text `NOT DISPLAYED!` at every restart after the first. A volume it made gets a new random administrator password once, in `admin-password.txt`, readable by root only, and is never reset again.
+- No default password: a new volume's first administrator gets a random password in the same file, or the one in `CRUSH_ADMIN_PASSWORD` or `CRUSH_ADMIN_PASSWORD_FILE`. The password reaches CrushFTP on no command line, and the log never shows it.
+- Downloads are checked before anything is installed: HTTPS only, every entry's CRC and size, file names that cannot leave the CrushFTP folder, and the expected version. CrushMFT 27's Ed25519 signature chain is checked against the vendor's root keys, then every file's SHA-256.
+- The server runs as uid 99 and gid 100 (`PUID`, `PGID`), keeping only `CAP_NET_BIND_SERVICE`; the first start gives the volume to that user.
+- Java 25.0.5.1 on Alpine, with the fix for Java4Shell (CVE-2026-114938), and `-XX:-UseBASE64Intrinsics` as the vendor's start scripts use.
+- CrushFTP 10 volumes get BouncyCastle 1.87 and Derby 10.17.1.0 at every start, in place of the 1.80 and 10.12.1.1 its zip ships (CVE-2025-14813, CVE-2026-8763, CVE-2022-46337), each checked against a pinned SHA-256 when the image is built. A volume that ran 10 keeps Derby 10.17.1.0 after moving to 11, since an older Derby cannot open the databases it made. A start warns that CrushFTP 10 is end of life.
+- Every release is scanned with Trivy and fails on a critical vulnerability that has a fix.
+
+### Running
+
+- `/config` is the volume. `/var/opt/CrushFTP10` and the vendor's paths lead to it, so existing mappings keep working, and two mappings onto it are refused.
+- tini is process 1, so `docker stop` reaches CrushFTP, which finishes its shutdown. A restart from CrushMFT's admin pages restarts the server in place.
+- The health check asks CrushMFT 27's readiness address, or CrushFTP 10 and 11's sign-in page.
+- `CRUSHFTP_MEMORY` sets Java's heap, which is otherwise half the container's memory.
+- amd64 and arm64 images on Docker Hub and the GitHub Container Registry, rebuilt every week.

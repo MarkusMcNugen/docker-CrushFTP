@@ -1,0 +1,425 @@
+#!/bin/sh
+# Installs, updates and starts CrushFTP 10 or 11 or CrushMFT 27 in /config.
+# As root it only joins the volume to PUID:PGID and writes the password
+# file; downloads, checks, installs and the administrator run as that user,
+# and so does the server, keeping only CAP_NET_BIND_SERVICE.
+set -eu
+
+dir=/config
+state=$dir/.image
+password_file=$dir/admin-password.txt
+site=https://www.crushftp.com
+classes=/usr/local/lib/crushftp-image
+
+log() { printf 'crushftp-image: %s\n' "$*" >&2; }
+warn() { printf 'crushftp-image: warning: %s\n' "$*" >&2; }
+fail() {
+    printf 'crushftp-image: error: %s\n' "$*" >&2
+    exit 1
+}
+
+product() {
+    case $1 in
+        10) echo "CrushFTP 10" ;;
+        11) echo "CrushFTP 11" ;;
+        27) echo "CrushMFT 27" ;;
+    esac
+}
+
+zip_name() {
+    case $1 in
+        10) echo CrushFTP10.zip ;;
+        11) echo CrushFTP11.zip ;;
+        27) echo CrushMFT27.zip ;;
+    esac
+}
+
+read_settings() {
+    version=${CRUSHFTP_VERSION:-27}
+    upgrade=${CRUSHFTP_UPGRADE:-}
+    puid=${PUID:-99}
+    pgid=${PGID:-100}
+    admin_user=${CRUSH_ADMIN_USER:-crushadmin}
+    case $version in 10 | 11 | 27) ;; *) fail "CRUSHFTP_VERSION must be 10, 11 or 27, not $version" ;; esac
+    case $upgrade in '' | 11 | 27) ;; *) fail "CRUSHFTP_UPGRADE must be 11 or 27, not $upgrade" ;; esac
+    case $puid in '' | *[!0-9]*) fail "PUID must be a number, not $puid" ;; esac
+    case $pgid in '' | *[!0-9]*) fail "PGID must be a number, not $pgid" ;; esac
+    case $admin_user in
+        [A-Za-z0-9]*) ;;
+        *) fail "CRUSH_ADMIN_USER must start with a letter or a digit" ;;
+    esac
+    case $admin_user in
+        *[!A-Za-z0-9._@-]*) fail "CRUSH_ADMIN_USER may hold only letters, digits and . _ @ -" ;;
+    esac
+    if [ -n "${CRUSH_ADMIN_PASSWORD:-}" ] && [ -n "${CRUSH_ADMIN_PASSWORD_FILE:-}" ]; then
+        fail "set CRUSH_ADMIN_PASSWORD or CRUSH_ADMIN_PASSWORD_FILE, not both"
+    fi
+    memory=${CRUSHFTP_MEMORY:-}
+    if [ -z "$memory" ]; then
+        heap=-XX:MaxRAMPercentage=50
+    elif printf '%s\n' "$memory" | grep -Eq '^[0-9]+[kKmMgG]?$'; then
+        heap=-Xmx$memory
+    else
+        fail "CRUSHFTP_MEMORY takes a size such as 2g or 1536m, not $memory"
+    fi
+}
+
+# Runs a command as PUID:PGID with no capabilities.
+as_user() {
+    HOME=$dir setpriv --reuid="$puid" --regid="$pgid" --clear-groups --inh-caps=-all --bounding-set=-all -- "$@"
+}
+
+helper() {
+    as_user java -Duser.home="$dir" -cp "$classes" CrushImage "$@"
+}
+
+# Writes a file as root without following whatever already has its name.
+write_root_file() {
+    old_umask=$(umask)
+    umask 077
+    temporary=$(mktemp "$dir/.image-write.XXXXXX")
+    printf '%s\n' "$2" >"$temporary"
+    chown 0:0 "$temporary"
+    chmod 0600 "$temporary"
+    mv -f "$temporary" "$1"
+    umask "$old_umask"
+}
+
+# The volume must be one folder: every linked path leads to /config, and a
+# second mapping onto it hides the first.
+check_volume() {
+    roots=$(awk '$5 == "/config" { print $4 }' /proc/self/mountinfo)
+    named=$(printf '%s\n' "$roots" | grep -Ev '^$|/volumes/[0-9a-f]{64}/_data$' || true)
+    count=$(printf '%s\n' "$named" | grep -c . || true)
+    if [ "$count" -gt 1 ]; then
+        fail "$count volumes are mapped onto /config ($(printf '%s\n' "$named" | tr '\n' ' ')). /var/opt/CrushFTP10, /var/opt/CrushFTP11, /var/opt/CrushMFT27, /app/CrushFTP11 and /app/CrushMFT27 all lead to /config, so only one of them would be seen: map just one."
+    fi
+    if [ "$count" -eq 0 ]; then
+        warn "no host folder or named volume is mapped to /config, so CrushFTP's program, settings and users live in an anonymous volume, lost when this container is removed"
+    fi
+}
+
+add_account() {
+    if ! getent passwd "$puid" >/dev/null && [ -w /etc/passwd ]; then
+        printf 'crushftp-%s:x:%s:%s:CrushFTP:%s:/sbin/nologin\n' "$puid" "$puid" "$pgid" "$dir" >>/etc/passwd
+    fi
+    if ! getent group "$pgid" >/dev/null && [ -w /etc/group ]; then
+        printf 'crushftp-%s:x:%s:\n' "$pgid" "$pgid" >>/etc/group
+    fi
+}
+
+prepare_volume() {
+    add_account
+    owner=$(stat -c %u:%g "$dir")
+    if [ "$owner" != "$puid:$pgid" ]; then
+        log "giving $dir to $puid:$pgid (it belonged to $owner); later starts skip this"
+        find "$dir" -path "$password_file" -prune -o -exec chown -h "$puid:$pgid" {} +
+    fi
+    as_user test -w "$dir" || fail "$dir cannot be written by $puid:$pgid; give the folder to that user, or set PUID and PGID to its owner"
+    as_user mkdir -p "$state/download"
+}
+
+# The program at the top of the volume, as "<major> <build>", or nothing.
+installed_build() {
+    if [ -f "$dir/CrushMFT.jar" ] || [ -f "$dir/CrushFTP.jar" ]; then
+        helper build "$dir"
+    fi
+}
+
+# Fetches over HTTPS, giving up after 60 s without progress.
+fetch() {
+    as_user curl -q --fail --silent --show-error --location --proto =https --proto-redir =https \
+        --connect-timeout 60 --speed-limit 1 --speed-time 60 "$@"
+}
+
+# The newest build the vendor names for a major. Returns 1 when the page
+# cannot be read as a build, 2 when the vendor cannot be reached.
+probe() {
+    page=$(fetch "$site/version${1}_build.html") || return 2
+    first=$(printf '%s\n' "$page" | sed -n '1{s/\r$//;p}')
+    case $first in
+        "Version $1."*) printf '%s\n' "${first#Version }" ;;
+        *) return 1 ;;
+    esac
+}
+
+# Downloads a major's zip into the volume and checks it; prints its path.
+download() {
+    file=$state/download/$(zip_name "$1")
+    url=$site/early$1/$(zip_name "$1")
+    as_user rm -f "$file" "$file.part" || return 1
+    log "downloading $url"
+    if ! fetch --output "$file.part" "$url"; then
+        as_user rm -f "$file.part"
+        return 1
+    fi
+    as_user mv "$file.part" "$file" || return 1
+    if ! checked=$(helper check "$file" "$1"); then
+        as_user rm -f "$file"
+        warn "the download was refused for the reason above; nothing from it is installed"
+        return 1
+    fi
+    log "the download holds $(product "$1") ${checked#* }, checked"
+    printf '%s\n' "$file"
+}
+
+# Puts a checked zip in place: on a new volume, as an update, or after a
+# move to a newer major. CrushMFT 27 updates are staged for its launcher.
+put_in_place() {
+    case $1:$3 in
+        27:new | 27:upgrade)
+            helper stage "$2" "$dir" >/dev/null
+            log "$(helper place "$dir")"
+            ;;
+        27:update)
+            log "$(helper stage "$2" "$dir") is staged; CrushLauncher checks it and puts it at the top as it starts"
+            ;;
+        *:new)
+            log "$(helper install "$2" "$dir" fresh)"
+            ;;
+        *)
+            log "$(helper install "$2" "$dir" update)"
+            ;;
+    esac
+    as_user rm -f "$2"
+}
+
+install_new() {
+    log "an empty volume: installing $(product "$1"), its newest build"
+    zip=$(download "$1") || fail "$(product "$1") could not be downloaded, and this volume has nothing to run"
+    put_in_place "$1" "$zip" new
+}
+
+update() {
+    if [ "$1" = 10 ]; then
+        warn "CrushFTP 10 is end of life and its vendor no longer supports it; CRUSHFTP_UPGRADE=11 or 27 moves this volume on"
+    else
+        answer=0
+        latest=$(probe "$1") || answer=$?
+        case $answer in
+            0)
+                newer=0
+                helper newer "$latest" "$2" || newer=$?
+                case $newer in
+                    0) log "$latest is out ($2 is installed)" ;;
+                    1)
+                        log "$2 is the newest build"
+                        return 0
+                        ;;
+                    *) warn "the vendor's page names a build this image cannot read; the download itself decides" ;;
+                esac
+                ;;
+            1) warn "the vendor's build page could not be read; the download itself decides" ;;
+            *)
+                warn "$site cannot be reached; $(product "$1") $2 starts as it is"
+                return 0
+                ;;
+        esac
+    fi
+    if ! zip=$(download "$1"); then
+        warn "no update this time; $(product "$1") $2 starts as it is"
+        return 0
+    fi
+    new=$(helper build "$zip")
+    new=${new#* }
+    newer=0
+    helper newer "$new" "$2" || newer=$?
+    if [ "$newer" -eq 0 ]; then
+        put_in_place "$1" "$zip" update
+    else
+        log "the download holds $new, which is not newer than $2; nothing is installed"
+        as_user rm -f "$zip"
+    fi
+}
+
+upgrade_to() {
+    log "CRUSHFTP_UPGRADE=$1: moving this volume from $(product "$2") to $(product "$1")"
+    if ! zip=$(download "$1"); then
+        warn "$(product "$1") could not be downloaded; nothing was changed, and $(product "$2") starts as it is"
+        update "$2" "$3"
+        major=$2
+        return 0
+    fi
+    write_root_file "$state/upgrade" "$1"
+    log "$(helper setaside "$dir")"
+    put_in_place "$1" "$zip" upgrade
+    rm -f "$state/upgrade"
+    major=$1
+    log "$(product "$1") needs a license of its own: enter it in the admin pages after signing in"
+    log "database drivers added to plugins/lib and custom logos in WebInterface/ are in the set-aside program files under backup/image/; copy back what you need"
+}
+
+# The first administrator of a new volume, or a one-time reset of the
+# administrator on a volume the old image made; any other volume keeps its
+# administrators. The password is handed to CrushFTP on standard input.
+see_to_admin() {
+    if [ -e "$state/admin" ]; then
+        return 0
+    fi
+    if [ "$1" = new ]; then
+        why="the first administrator of a new volume"
+    elif [ -e "$dir/admin_user_set" ]; then
+        why="the old image set this administrator's password at every start; it gets its own once"
+    else
+        write_root_file "$state/admin" "$(date -u +%Y-%m-%dT%H:%M:%SZ) administrators left as they were"
+        return 0
+    fi
+    password=
+    if [ -n "${CRUSH_ADMIN_PASSWORD_FILE:-}" ]; then
+        password=$(cat "$CRUSH_ADMIN_PASSWORD_FILE") || fail "CRUSH_ADMIN_PASSWORD_FILE names $CRUSH_ADMIN_PASSWORD_FILE, which cannot be read"
+        [ -n "$password" ] || fail "CRUSH_ADMIN_PASSWORD_FILE names an empty file"
+        source="the file CRUSH_ADMIN_PASSWORD_FILE names"
+    elif [ -n "${CRUSH_ADMIN_PASSWORD:-}" ]; then
+        password=$CRUSH_ADMIN_PASSWORD
+        source="CRUSH_ADMIN_PASSWORD"
+    fi
+    # The old template's default, the vendor image's default and the old
+    # image's reset value are known to everyone, so none is used.
+    case $password in
+        crushadmin | password | "NOT DISPLAYED!")
+            warn "$source holds a password everyone knows, which this image does not use; the administrator gets a random one instead"
+            password=
+            ;;
+    esac
+    if [ -z "$password" ]; then
+        password=$(head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c 1-24)
+        [ "${#password}" -eq 24 ] || fail "no random password could be made"
+        write_root_file "$password_file" "$password"
+        source="$password_file, readable by root only"
+    fi
+    if ! printf '%s' "$password" | (cd "$dir" && as_user java -Duser.home="$dir" -cp "$classes" CrushImage admin "$dir" "$admin_user") >/dev/null; then
+        fail "the administrator $admin_user could not be written"
+    fi
+    write_root_file "$state/admin" "$(date -u +%Y-%m-%dT%H:%M:%SZ) $admin_user: $why"
+    log "the administrator $admin_user: $why. Its password is in $source; sign in, change it, and delete the file if there is one"
+}
+
+# The image's /bin/sh is busybox ash, whose ulimit has -n.
+# shellcheck disable=SC3045
+raise_open_files() {
+    current=$(ulimit -n)
+    if [ "$current" != unlimited ] && [ "$current" -lt 16000 ]; then
+        ulimit -n 16000 2>/dev/null || warn "CrushFTP asks for 16000 open files and this container allows $current"
+    fi
+}
+
+# Replaces the calling background shell with the server, so the shell's
+# pid is the server's: as PUID:PGID with only CAP_NET_BIND_SERVICE, or
+# without it where the container has none to give.
+exec_server() {
+    export HOME="$dir"
+    bounding=$(awk '/^CapBnd:/ { print $2 }' /proc/self/status)
+    if [ "$puid" -eq 0 ]; then
+        warn "PUID=0 runs the server as root"
+        exec "$@"
+    elif [ $((0x$bounding >> 10 & 1)) -eq 1 ]; then
+        exec setpriv --reuid="$puid" --regid="$pgid" --clear-groups \
+            --inh-caps=-all,+net_bind_service --ambient-caps=-all,+net_bind_service \
+            --bounding-set=-all,+net_bind_service -- "$@"
+    else
+        warn "the container gives no CAP_NET_BIND_SERVICE, so ports below 1024 open only where the system allows it"
+        exec setpriv --reuid="$puid" --regid="$pgid" --clear-groups --inh-caps=-all --bounding-set=-all -- "$@"
+    fi
+}
+
+# Starts the server and waits for it, passing on a stop signal. Exit code
+# 64 asks for a restart from the admin pages; 78 is a FIPS mode failure,
+# not to be started again.
+run_server() {
+    running=$1
+    cd "$dir"
+    raise_open_files
+    while :; do
+        set -- -Ddir="$dir/" -Duser.home="$dir" "$heap" -XX:-UseBASE64Intrinsics \
+            --add-opens=jdk.management/com.sun.management.internal=ALL-UNNAMED
+        if [ "$running" = 27 ]; then
+            as_user mkdir -p backup/_tmp
+            jar=backup/_tmp/CrushLauncher-$$.jar
+            as_user cp CrushLauncher.jar "$jar"
+            set -- "$@" -Dcrushmft.container=true
+        else
+            jar=plugins/lib/CrushFTPJarProxy.jar
+        fi
+        stopping=
+        exec_server java "$@" -jar "$jar" -d &
+        server=$!
+        trap 'stopping=yes; kill -TERM "$server" 2>/dev/null || :' TERM INT HUP
+        while :; do
+            status=0
+            wait "$server" || status=$?
+            if ! kill -0 "$server" 2>/dev/null; then
+                break
+            fi
+        done
+        trap - TERM INT HUP
+        if [ -z "$stopping" ] && [ "$status" -eq 64 ]; then
+            log "a restart was asked for (exit code 64); starting again"
+            continue
+        fi
+        if [ "$status" -eq 78 ]; then
+            warn "FIPS mode could not start (exit code 78); fix what CrushMFT names before starting it again"
+        fi
+        exit "$status"
+    done
+}
+
+main() {
+    read_settings
+    check_volume
+    prepare_volume
+    installed=$(installed_build) || fail "the program in $dir cannot be read"
+    if [ -n "$installed" ]; then
+        rm -f "$state/upgrade"
+        major=${installed%% *}
+        build=${installed#* }
+        if [ "$major" = 27 ]; then
+            staged=$(helper staged "$dir")
+            if [ -n "$staged" ] && helper newer "$staged" "$build"; then
+                build=$staged
+            fi
+        fi
+        log "$dir holds $(product "$major") $build"
+        if [ -n "${CRUSHFTP_VERSION:-}" ] && [ "$version" != "$major" ]; then
+            log "CRUSHFTP_VERSION=$version only chooses what an empty volume gets; this one keeps $(product "$major")"
+        fi
+        see_to_admin existing
+        if [ -n "$upgrade" ] && [ "$upgrade" -gt "$major" ]; then
+            upgrade_to "$upgrade" "$major" "$build"
+        else
+            if [ -n "$upgrade" ]; then
+                log "CRUSHFTP_UPGRADE=$upgrade is not newer than the installed $(product "$major"); nothing to move"
+            fi
+            update "$major" "$build"
+        fi
+    elif [ -f "$state/upgrade" ]; then
+        major=$(cat "$state/upgrade")
+        log "finishing the move to $(product "$major") that an earlier start began"
+        zip=$(download "$major") || fail "$(product "$major") could not be downloaded to finish the move; the earlier program files are under backup/image/"
+        put_in_place "$major" "$zip" upgrade
+        rm -f "$state/upgrade"
+        see_to_admin existing
+    elif [ -n "$(helper staged "$dir")" ]; then
+        log "$(helper place "$dir")"
+        major=27
+        see_to_admin new
+    elif [ -e "$dir/prefs.XML" ] || [ -d "$dir/users" ]; then
+        fail "$dir holds settings or users but no CrushFTP or CrushMFT program; restore the program files, or set CRUSHFTP_UPGRADE to install one beside them"
+    else
+        install_new "$version"
+        major=$version
+        see_to_admin new
+    fi
+    if [ "$major" = 10 ]; then
+        warn "CrushFTP 10 is end of life and its vendor fixes nothing in it. This image puts fixed BouncyCastle and Derby jars in place of the ones it ships, but CrushFTP 10 itself stays as it is; CRUSHFTP_UPGRADE=11 or 27 moves this volume to a version the vendor still fixes"
+    fi
+    if [ "$major" = 10 ] || [ "$major" = 11 ]; then
+        changes=$(helper libraries "$dir" "$classes/libraries") || fail "the image's BouncyCastle and Derby jars could not be put into $dir/plugins/lib, so $(product "$major") is not started without them"
+        if [ -n "$changes" ]; then
+            printf '%s\n' "$changes" | while IFS= read -r change; do log "$change"; done
+        fi
+    fi
+    unset CRUSH_ADMIN_PASSWORD CRUSH_ADMIN_PASSWORD_FILE
+    run_server "$major"
+}
+
+main "$@"

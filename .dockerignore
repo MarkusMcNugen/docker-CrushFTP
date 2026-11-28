@@ -1,0 +1,5 @@
+# The image is built from rootfs/ and the helper's source alone; nothing
+# else enters the context.
+*
+!rootfs/
+!helper/

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Healthy while the server answers on CRUSH_ADMIN_PORT: CrushMFT 27's
+# readiness address, or the sign-in page of CrushFTP 10 and 11.
+set -eu
+if [ -f /config/CrushMFT.jar ]; then
+    path=/WebInterface/api/readyz
+else
+    path=/WebInterface/login.html
+fi
+exec curl -q --fail --silent --show-error --insecure --output /dev/null \
+    "${CRUSH_ADMIN_PROTOCOL:-http}://127.0.0.1:${CRUSH_ADMIN_PORT:-8080}$path"

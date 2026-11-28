@@ -1,0 +1,42 @@
+# Example deployment with every hardening option the image supports. The
+# first start downloads CrushMFT 27 into ./config and writes the first
+# administrator's password to ./config/admin-password.txt.
+services:
+  crushftp:
+    image: markusmcnugen/crushftp:2
+    container_name: crushftp
+    restart: unless-stopped
+    ports:
+      - "21:21"
+      - "443:443"
+      - "2000-2100:2000-2100"
+      - "2222:2222"
+      - "8080:8080"
+      - "9090:9090"
+    volumes:
+      - ./config:/config
+      # A host folder for users' files, given to users in the admin pages.
+      - ./files:/mnt/files
+    environment:
+      TZ: Etc/UTC
+    # CrushFTP finishes its transfers and writes its state on a stop.
+    stop_grace_period: 2m
+    # The capabilities the start needs to prepare the volume and drop to
+    # PUID:PGID, and the one the server keeps; no others.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - KILL
+      - SETGID
+      - SETPCAP
+      - SETUID
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
