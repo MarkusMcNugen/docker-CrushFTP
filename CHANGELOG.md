@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- A CrushFTP 10 start warns once that 10 is end of life; 2.0.0 warned twice at every start after the first.
+
 ## 2.0.0
 
 The image is rebuilt from the ground up.

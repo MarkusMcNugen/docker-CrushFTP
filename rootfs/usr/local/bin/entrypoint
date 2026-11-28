@@ -191,9 +191,7 @@ install_new() {
 }
 
 update() {
-    if [ "$1" = 10 ]; then
-        warn "CrushFTP 10 is end of life and its vendor no longer supports it; CRUSHFTP_UPGRADE=11 or 27 moves this volume on"
-    else
+    if [ "$1" != 10 ]; then
         answer=0
         latest=$(probe "$1") || answer=$?
         case $answer in

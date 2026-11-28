@@ -313,6 +313,7 @@ fresh() {
         expect "$major: a second start reads the build page and downloads nothing" eval 'has "is the newest build" && [[ $(count "downloading") -eq 1 ]]'
     else
         expect "10: a second start leaves plugins/lib as it is" eval '[[ $(count "plugins/lib now holds") -eq 1 ]]'
+        expect "10: each start warns once that CrushFTP 10 is end of life" eval '[[ $(count "CrushFTP 10 is end of life") -eq 2 ]]'
     fi
     capture inside "$name" cat /config/admin-password.txt
     expect "$major: a second start leaves the administrator alone" eval '[[ $OUT == "$before" ]]'
