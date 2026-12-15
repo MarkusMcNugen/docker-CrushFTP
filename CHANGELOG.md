@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.4
+
+The image is 2.0.3's, rebuilt; 2.0.3's weekly rebuild of December 14 stopped before publishing.
+
+- The test that CrushMFT 27 leaves Java to the image is skipped, with the reason, while CrushFTP's update feed has no 27 release: CrushMFT's update check then ends before it looks at Java. A new test checks that the server is started with the container setting that tells CrushMFT to leave Java alone.
+- The documentation is published at [wiki.variablyconstant.com/docker-crushftp](https://wiki.variablyconstant.com/docker-crushftp/). Every address of the old site at markusmcnugen.github.io/docker-CrushFTP forwards to the same page there, and the README links there.
+
 ## 2.0.3
 
 2.0.2's release stopped before its images were published; 2.0.3 carries its changes with these.
