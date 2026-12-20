@@ -30,6 +30,8 @@ ALL_SCENARIOS=(helper fresh27 fresh11 fresh10 legacy update upgrade volumes hard
 PASSED=0
 FAILED=0
 FAILURES=()
+SKIPPED=0
+SKIPS=()
 OUT=""
 RC=0
 
@@ -51,6 +53,14 @@ fail() {
     printf 'not ok  %s\n' "$1"
     # The end of the output, where an error says what failed.
     if [[ -n ${2:-} ]]; then printf '%s\n' "$2" | sed 's/^/        | /' | tail -20; fi
+}
+
+# skip <name> <reason>: a check the vendor's side left nothing to test this
+# run; it neither passes nor fails, and the summary names it with the reason.
+skip() {
+    SKIPPED=$((SKIPPED + 1))
+    SKIPS+=("$1 ($2)")
+    printf 'skip    %s: %s\n' "$1" "$2"
 }
 
 # capture <command...>: runs the command, keeping its combined output in
@@ -117,6 +127,21 @@ logged() {
     for ((i = 0; i < 60; i++)); do
         capture logs "$1"
         has "$2" && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# java_left_to_image <name>: waits up to 60 s for CrushMFT's update check.
+# Returns 0 when it says it leaves Java to the image, 2 when it says the
+# vendor's update feed has no release yet, which ends the check before it
+# looks at Java, and 1 when it says neither; OUT holds the log.
+java_left_to_image() {
+    local i
+    for ((i = 0; i < 60; i++)); do
+        capture logs "$1"
+        has "the image is what gets updated" && return 0
+        has "no release is published" && return 2
         sleep 1
     done
     return 1
@@ -281,7 +306,14 @@ fresh() {
     expect "$major: the administrator signs in with the password in the file" has "<response>success</response>"
     if [[ $major == 27 ]]; then
         expect "27: the server log reaches the container's output" logged "$name" "Log target Console (container) started"
-        expect "27: CrushMFT leaves Java to the image" logged "$name" "the image is what gets updated"
+        capture inside "$name" sh -c 'tr "\0" " " </proc/$(pgrep -f "java .*-d$")/cmdline'
+        expect "27: the server is told it runs in a container" has "-Dcrushmft.container=true"
+        java_left_to_image "$name"
+        case $? in
+            0) pass "27: CrushMFT leaves Java to the image" ;;
+            2) skip "27: CrushMFT leaves Java to the image" "CrushFTP's update feed has no 27 release yet, so CrushMFT's update check ends before Java" ;;
+            *) fail "27: CrushMFT leaves Java to the image" "$OUT" ;;
+        esac
     else
         sftp_upload "$name"
         expect "$major: an SFTP user signs in and uploads" has "uploaded.txt"
@@ -546,7 +578,10 @@ main() {
         printf '# %s\n' "$scenario"
         "scenario_$scenario"
     done
-    printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
+    printf '\n%d passed, %d failed, %d skipped\n' "$PASSED" "$FAILED" "$SKIPPED"
+    if ((SKIPPED)); then
+        printf 'skipped: %s\n' "${SKIPS[@]}"
+    fi
     if ((FAILED)); then
         printf 'failed: %s\n' "${FAILURES[@]}"
         exit 1

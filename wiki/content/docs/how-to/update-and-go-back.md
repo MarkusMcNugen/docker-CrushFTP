@@ -3,15 +3,15 @@ title: How To Update And Go Back
 weight: 8
 ---
 
-## Updates come at each start
+## Updates happen at each start
 
-Every start moves the installed version to the vendor's newest build of that version. A restart is the update:
+Every start updates the installed version to the vendor's newest build of that version, so a restart is all an update needs:
 
 ```bash
 docker restart crushftp
 ```
 
-A newer build is installed only after its download is checked, and only when the build inside it is newer than the installed one; nothing is ever downgraded, and no other major version is installed unless `CRUSHFTP_UPGRADE` asks ([Versions And Updates](../../reference/versions-and-updates/)).
+A build is installed only after its download is checked, and only when it is newer than the installed build. An installed build is never replaced with an older one, and another major version is installed only when `CRUSHFTP_UPGRADE` is set ([Versions And Updates](../../reference/versions-and-updates/)).
 
 ```text
 crushftp-image: /config holds CrushFTP 11 11.5.5_140
@@ -21,36 +21,36 @@ crushftp-image: the download holds CrushFTP 11 11.5.5_148, checked
 crushftp-image: 11.5.5_148: <n> files placed, <n> kept as they were; the <n> replaced files are in backup/image/11.5.5_140-before-11.5.5_148-<time>.zip
 ```
 
-When crushftp.com cannot be reached, or stalls for 60 s, the start runs the installed build and says so.
+If the start script cannot connect to crushftp.com, or the connection stalls for 60 s, it starts the installed build and logs a warning with the site's name.
 
-A new image, pulled with `docker pull markusmcnugen/crushftp:2` and the container made again, brings the newest Java and Alpine fixes; the image is rebuilt every week.
+To get the newest Java and Alpine fixes, pull a new image with `docker pull markusmcnugen/crushftp:latest` and create the container again; the image is rebuilt every week.
 
-## What an update keeps
+## What an update does not change
 
-- **CrushFTP 10 and 11**: `users/` and the files an owner may have changed (`mime_types.txt`, `expired.html`, `favicon.ico`, `logo.png`, `AttachmentRedirectorSettings.xml`, `crushftp_init.sh`, `CrushFTP.command`, `Info.plist`, `win_service.jar`) stay as they are. Every other file the update replaces goes first into a zip in `backup/image/`, named `<old build>-before-<new build>-<time>.zip`; the newest 3 of those zips are kept.
-- **CrushMFT 27**: the update is staged in `backup/updates/v<build>/`, signed files and all. CrushMFT's own launcher checks it again as it starts, puts it at the top, and keeps the version before.
+- **CrushFTP 10 and 11**: `users/` and the files an owner may have changed (`mime_types.txt`, `expired.html`, `favicon.ico`, `logo.png`, `AttachmentRedirectorSettings.xml`, `crushftp_init.sh`, `CrushFTP.command`, `Info.plist`, `win_service.jar`) are not replaced. Before the update replaces any other file, the file is saved in a zip in `backup/image/`, named `<old build>-before-<new build>-<time>.zip`. Only the 3 newest of those zips are saved; older ones are deleted.
+- **CrushMFT 27**: the update is saved, with its signed files, in `backup/updates/v<build>/`. When CrushMFT starts, its own launcher checks the update again, installs it in `/config`, and saves the previous version.
 
-## Go back to the build before
+## Go back to the previous build
 
 **CrushFTP 10 and 11**: stop the container and unzip the newest backup over `/config` with the image's own `unzip`, as the server's user (your `PUID:PGID` if you set them):
 
 ```bash
 docker stop crushftp
 docker run --rm --user 99:100 -v /srv/crushftp/config:/config -w /config --entrypoint unzip \
-  markusmcnugen/crushftp:2 -o backup/image/11.5.5_140-before-11.5.5_148-<time>.zip
+  markusmcnugen/crushftp:latest -o backup/image/11.5.5_140-before-11.5.5_148-<time>.zip
 docker start crushftp
 ```
 
-The older build runs until the next start finds the newer build again and installs it, unless updates are held.
+The older build runs until the next start finds the newer build and installs it again, unless updates are turned off.
 
-## Hold a build
+**CrushMFT 27**: CrushMFT's launcher saves the previous version. If a version fails the launcher's check at start, it is listed in `backup/updates/bad`, and the launcher goes back to the previous version; the image never prepares a version listed there as an update again.
 
-`CRUSHFTP_UPDATES=off` makes every start run the installed build without looking for a newer one, so a build you went back to stays, and a restart never changes the server:
+## Stay on one build
+
+With `CRUSHFTP_UPDATES=off`, every start runs the installed build without checking for a newer one, so a build you went back to stays installed, and a restart never changes the server:
 
 ```text
 crushftp-image: CRUSHFTP_UPDATES=off: CrushFTP 11 11.5.5_140 starts as it is, without a look for a newer build
 ```
 
-A held server gets none of the vendor's fixes until the variable is cleared. A new volume still gets its first download, and `CRUSHFTP_UPGRADE` still moves a volume to a newer version.
-
-**CrushMFT 27**: CrushMFT's launcher keeps the version before. A version that fails the launcher's check as it starts is recorded in `backup/updates/bad`, and the launcher goes back to the version before it; the image never stages a version listed there again.
+While updates are off, the server gets none of the vendor's fixes. A new volume still gets its first download, and `CRUSHFTP_UPGRADE` still upgrades a volume to a newer version.

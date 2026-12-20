@@ -3,41 +3,41 @@ title: The /config Volume
 weight: 2
 ---
 
-`/config` is the CrushFTP folder. It holds the program the image installed, everything CrushFTP keeps, and a few files of the image's own. `/var/opt/CrushFTP10`, `/var/opt/CrushFTP11`, `/var/opt/CrushMFT27`, `/app/CrushFTP11` and `/app/CrushMFT27` are links to it, so a volume mapped at one of those paths is used where it is. The image gives it to `PUID:PGID`, 99 and 100 by default.
+`/config` is the CrushFTP folder. It contains the program the image installed, everything CrushFTP saves, and a few of the image's own files. `/var/opt/CrushFTP10`, `/var/opt/CrushFTP11`, `/var/opt/CrushMFT27`, `/app/CrushFTP11` and `/app/CrushMFT27` are links to it, so a volume mapped at one of those paths works without changes. The image makes `PUID:PGID`, 99 and 100 by default, the owner of the folder.
 
 ## The program
 
-| Path | Holds |
+| Path | Contents |
 |---|---|
-| `CrushMFT.jar`, `CrushLauncher.jar`, `release.txt` | CrushMFT 27: the server, the launcher that starts and updates it, and the signed list of every file in the version |
+| `CrushMFT.jar`, `CrushLauncher.jar`, `release.txt` | CrushMFT 27: the server, the launcher that starts and updates it, and the signed list of every file in the version. |
 | `CrushFTP.jar` | CrushFTP 10 or 11 |
-| `plugins/`, `WebInterface/` | the plugins and their libraries, and the web interface |
+| `plugins/`, `WebInterface/` | The plugins and their libraries, and the web interface. |
 
-## What CrushFTP keeps
+## What CrushFTP saves
 
-| Path | Holds |
+| Path | Contents |
 |---|---|
-| `prefs.XML` | the server's settings |
-| `users/` | users, groups and the administrators |
-| `jobs/` | scheduled jobs |
-| `logs/`, `CrushFTP.log`, `CrushMFT.log` | the server's logs |
-| `ssh_host_*_key` | SFTP's host keys |
-| `statsDB/`, `syncsDB/` | the statistics and sync databases of CrushFTP 10 and 11, in Derby |
+| `prefs.XML` | The server's settings. |
+| `users/` | Users, groups and the administrators. |
+| `jobs/` | Scheduled jobs. |
+| `logs/`, `CrushFTP.log`, `CrushMFT.log` | The server's logs. |
+| `ssh_host_*_key` | SFTP's host keys. |
+| `statsDB/`, `syncsDB/` | The statistics and sync databases of CrushFTP 10 and 11, in Derby. |
 
 ## The image's own files
 
-| Path | Holds |
+| Path | Contents |
 |---|---|
-| `admin-password.txt` | the administrator's random password, readable by root only, until you delete it |
-| `.image/admin` | the record that the administrator step is done; it never runs again |
-| `.image/download/` | a download while it is checked; removed once installed or refused |
-| `.image/upgrade` | the version a move is going to, while the move runs |
-| `.image/derby` | the record that the volume ran CrushFTP 10 with the image's Derby, which keeps that Derby after a move to 11 |
-| `backup/image/<old>-before-<new>-<time>.zip` | the files a CrushFTP 10 or 11 update replaced; the newest 3 are kept |
-| `backup/image/CrushFTP<version>-<build>-program/` | the program files a move to a newer version set aside |
-| `backup/updates/v<build>/`, `backup/updates/next` | CrushMFT 27 builds staged for its launcher, and the one it puts at the top as it next starts |
-| `backup/updates/bad` | builds CrushMFT's launcher marked bad; the image never stages them again |
-| `backup/_tmp/` | the copies of the jars CrushFTP runs from, made as it starts |
+| `admin-password.txt` | The administrator's random password, readable by root only, until you delete it. |
+| `.image/admin` | The record that the administrator step is done; the step never runs again. |
+| `.image/download/` | A download while it is checked; deleted once it is installed or rejected. |
+| `.image/upgrade` | The version an upgrade is changing to, while the upgrade runs. |
+| `.image/derby` | The record that the volume ran CrushFTP 10 with the image's Derby, so the volume still uses that Derby after an upgrade to 11. |
+| `backup/image/<old>-before-<new>-<time>.zip` | The files a CrushFTP 10 or 11 update replaced. Only the 3 newest zips are saved. |
+| `backup/image/CrushFTP<version>-<build>-program/` | The program files moved here by an upgrade to a newer version. |
+| `backup/updates/v<build>/`, `backup/updates/next` | CrushMFT 27 builds prepared for its launcher, and the one it installs at its next start. |
+| `backup/updates/bad` | Builds that CrushMFT's launcher marked as bad; the image never prepares them again. |
+| `backup/_tmp/` | The copies of the jars CrushFTP runs from, made as it starts. |
 
 ## Backing it up
 

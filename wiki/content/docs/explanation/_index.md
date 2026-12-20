@@ -3,5 +3,7 @@ title: Explanation
 weight: 3
 ---
 
-- [How The Container Works](how-the-container-works/) - every step of a start, from the volume check to the server.
-- [Security Model](security-model/) - what the image checks, who runs what, and what it leaves to CrushFTP.
+| Page | What it covers |
+|---|---|
+| [How The Container Works](how-the-container-works/) | Every step of a start, from the volume check to the server. |
+| [Security Model](security-model/) | What the image checks, which user runs each step, and what is left to CrushFTP. |

@@ -3,9 +3,9 @@ title: How To Move To A Newer Version
 weight: 3
 ---
 
-An installed volume keeps its major version at every start. `CRUSHFTP_UPGRADE` moves it to a newer one: `11` from CrushFTP 10, or `27` from CrushFTP 10 or 11. Each version needs a license of its own from the vendor.
+An installed volume stays on its major version at every start. `CRUSHFTP_UPGRADE` upgrades it to a newer one: `11` from CrushFTP 10, or `27` from CrushFTP 10 or 11. Each version needs its own license from the vendor.
 
-## Move
+## Upgrade
 
 Start the container once with the variable set:
 
@@ -15,14 +15,14 @@ Start the container once with the variable set:
 docker stop crushftp && docker rm crushftp
 docker run -d --name crushftp -e CRUSHFTP_UPGRADE=27 \
   -p 21:21 -p 443:443 -p 2000-2100:2000-2100 -p 2222:2222 -p 8080:8080 -p 9090:9090 \
-  -v /srv/crushftp/config:/config markusmcnugen/crushftp:2
+  -v /srv/crushftp/config:/config markusmcnugen/crushftp:latest
 ```
 {{< /tab >}}
 {{< tab name="Docker Compose" >}}
 ```yaml
 services:
   crushftp:
-    image: markusmcnugen/crushftp:2
+    image: markusmcnugen/crushftp:latest
     environment:
       CRUSHFTP_UPGRADE: "27"
 ```
@@ -34,7 +34,7 @@ Edit the container, open **Show more settings**, set **CrushFTP upgrade** to `27
 {{< /tab >}}
 {{< /tabs >}}
 
-The start logs the move:
+The start script logs the upgrade:
 
 ```text
 crushftp-image: /config holds CrushFTP 11 11.5.5_148
@@ -46,23 +46,23 @@ crushftp-image: 27.0.0_2374: 1677 files placed at the top
 crushftp-image: CrushMFT 27 needs a license of its own: enter it in the admin pages after signing in
 ```
 
-Leaving the variable set is harmless: once the volume runs the newer version, a start logs that there is nothing to move.
+You can leave the variable set. Once the volume runs the newer version, each start logs that `CRUSHFTP_UPGRADE` is not newer than the installed version, and changes nothing.
 
-## What moves along, and what is set aside
+## What stays in place, and what is moved to backup/image/
 
-The download is checked before anything changes; if it cannot be downloaded or is refused, the old version starts as it was. Then:
+The download is checked before anything changes. If it cannot be downloaded or fails a check, the old version starts as it was. Then:
 
-- The old version's program files go into `backup/image/CrushFTP<version>-<build>-program/`: `CrushFTP.jar`, `plugins/`, `WebInterface/`, the start scripts and the readme files.
-- Settings, users, jobs, keys, logs and the statistics and sync databases stay where they are, and the new version is installed beside them. CrushMFT 27 takes over CrushFTP 11's settings at its first start.
-- Database drivers you added to `plugins/lib` and logos in `WebInterface/` stay in the set-aside folder; copy back what you need.
+- The old version's program files are moved into `backup/image/CrushFTP<version>-<build>-program/`: `CrushFTP.jar`, `plugins/`, `WebInterface/`, the start scripts and the readme files.
+- Settings, users, jobs, keys, logs and the statistics and sync databases stay where they are, and the new version is installed next to them. CrushMFT 27 uses CrushFTP 11's settings from its first start.
+- Database drivers you added to `plugins/lib` and logos in `WebInterface/` are moved into `backup/image/` with the program files; copy back what you need.
 - Administrators and their passwords stay as they are.
 
-A volume that ran CrushFTP 10 under this image keeps the image's Derby 10.17.1.0 after moving to 11, since CrushFTP 11's Derby 10.14 cannot open a database Derby 10.17 made ([CrushFTP 10's Libraries](../../reference/crushftp-10-libraries/#the-databases)).
+A volume that ran CrushFTP 10 under this image still uses the image's Derby 10.17.1.0 after the upgrade to 11, because CrushFTP 11's Derby 10.14 cannot open a database made by Derby 10.17 ([CrushFTP 10's Libraries](../../reference/crushftp-10-libraries/#the-databases)).
 
-## A move that stopped halfway
+## An upgrade that stopped halfway
 
-A start that stops after setting the old files aside, by a crash or a stop, leaves `.image/upgrade` naming the target. The next start logs `finishing the move to CrushMFT 27 that an earlier start began`, downloads it again and installs it.
+If a start stops after the old program files were moved into `backup/image/`, because of a crash or a stop, the file `.image/upgrade` records the target version. The next start logs `finishing the move to CrushMFT 27 that an earlier start began`, downloads the new version again and installs it.
 
 ## Going back
 
-There is no move to an older version. The set-aside folder holds the old program files: to run the old version again, stop the container, move the new version's program files out of `/config`, and move the set-aside ones back.
+The image never changes a volume to an older version. The folder in `backup/image/` contains the old program files. To run the old version again, stop the container, move the new version's program files out of `/config`, and move the old ones back.

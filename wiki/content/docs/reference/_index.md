@@ -3,9 +3,11 @@ title: Reference
 weight: 4
 ---
 
-- [Environment Variables](environment-variables/) - every variable, its default and what it accepts.
-- [The /config Volume](config-volume/) - the program, settings and the image's own files in it.
-- [Ports](ports/) - what listens where.
-- [Log Messages](log-messages/) - every line the start writes.
-- [Versions And Updates](versions-and-updates/) - where each version comes from and how a newer build is found.
-- [CrushFTP 10's Libraries](crushftp-10-libraries/) - the BouncyCastle and Derby jars put in place of the vulnerable ones.
+| Page | What it covers |
+|---|---|
+| [Environment Variables](environment-variables/) | Every variable, its default and the values it accepts. |
+| [The /config Volume](config-volume/) | The program, its settings and the image's own files in the volume. |
+| [Ports](ports/) | Every port and the service that uses it. |
+| [Log Messages](log-messages/) | Every line the start script writes. |
+| [Versions And Updates](versions-and-updates/) | Where each version is downloaded from and how a newer build is found. |
+| [CrushFTP 10's Libraries](crushftp-10-libraries/) | The BouncyCastle and Derby jars that replace the vulnerable ones. |

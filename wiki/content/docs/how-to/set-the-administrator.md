@@ -3,18 +3,18 @@ title: How To Set The Administrator
 weight: 5
 ---
 
-The image makes an administrator at most once per volume: the first one on a new volume, or a one-time reset of the administrator on a volume the old image made. Every other volume keeps its administrators as they are. `.image/admin` in the volume records that this step is done; later changes to the variables below change nothing.
+The image creates or resets an administrator at most once per volume: it creates the first administrator on a new volume, or resets the administrator once on a volume made by the old image. On every other volume the administrators are not changed. The file `.image/admin` in the volume records that this step is done; changing the variables below later has no effect.
 
 ## A password of your own
 
-Without a password, the administrator gets a random one of 24 letters and digits, in `/config/admin-password.txt`, readable by root only. To choose it instead:
+If you set no password, the administrator gets a random password of 24 letters and digits, in `/config/admin-password.txt`, readable by root only. To set the password yourself:
 
 {{< tabs >}}
 {{< tab name="Docker secret" selected=true >}}
 ```yaml
 services:
   crushftp:
-    image: markusmcnugen/crushftp:2
+    image: markusmcnugen/crushftp:latest
     environment:
       CRUSH_ADMIN_USER: admin
       CRUSH_ADMIN_PASSWORD_FILE: /run/secrets/crushftp_admin
@@ -25,21 +25,21 @@ secrets:
     file: ./admin-password.secret
 ```
 
-The file holds the password; one newline at its end is not part of it.
+The file contains the password. A single newline at the end of the file is not part of the password.
 {{< /tab >}}
 {{< tab name="Variable" >}}
 ```bash
 docker run -d --name crushftp -e CRUSH_ADMIN_USER=admin -e CRUSH_ADMIN_PASSWORD='a long passphrase' \
-  -p 8080:8080 -v /srv/crushftp/config:/config markusmcnugen/crushftp:2
+  -p 8080:8080 -v /srv/crushftp/config:/config markusmcnugen/crushftp:latest
 ```
 
-A variable stays visible in `docker inspect`; prefer the secret.
+A variable is visible in `docker inspect`, so a secret is safer.
 {{< /tab >}}
 {{< /tabs >}}
 
-Set one of `CRUSH_ADMIN_PASSWORD` and `CRUSH_ADMIN_PASSWORD_FILE`, not both. The image refuses `crushadmin`, `password` and `NOT DISPLAYED!`, which everyone knows, and makes a random password instead. The password reaches CrushFTP on standard input, on no command line, and the log never shows it.
+Set either `CRUSH_ADMIN_PASSWORD` or `CRUSH_ADMIN_PASSWORD_FILE`, not both. The image does not use `crushadmin`, `password` or `NOT DISPLAYED!`, which are widely known, and creates a random password instead. The password is passed to CrushFTP on standard input, never on a command line, and the log never shows it.
 
-`CRUSH_ADMIN_USER` names the administrator, `crushadmin` by default. It starts with a letter or a digit and holds only letters, digits and `. _ @ -`.
+`CRUSH_ADMIN_USER` sets the administrator's user name, `crushadmin` by default. The name must start with a letter or a digit and contain only letters, digits and `. _ @ -`.
 
 ## Change it
 
@@ -51,14 +51,14 @@ docker exec crushftp rm /config/admin-password.txt
 
 ## Reset a forgotten password
 
-The image's helper makes or resets an administrator with CrushFTP's own `-A`, reading the password from standard input. Run it on the stopped volume, as the server's user:
+The image's helper creates or resets an administrator with CrushFTP's own `-A` option, reading the password from standard input. Stop the container, then run the helper on the volume as the server's user:
 
 ```bash
 docker stop crushftp
 docker run --rm -i -v /srv/crushftp/config:/config -w /config --entrypoint setpriv \
-  markusmcnugen/crushftp:2 --reuid=99 --regid=100 --clear-groups \
+  markusmcnugen/crushftp:latest --reuid=99 --regid=100 --clear-groups \
   java -cp /usr/local/lib/crushftp-image CrushImage admin /config crushadmin < new-password.txt
 docker start crushftp
 ```
 
-`new-password.txt` holds the new password. Use your `PUID` and `PGID` in place of 99 and 100 if you set them.
+`new-password.txt` contains the new password. Use your `PUID` and `PGID` in place of 99 and 100 if you set them.

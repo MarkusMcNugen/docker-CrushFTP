@@ -3,7 +3,7 @@ title: Your First Server
 weight: 1
 ---
 
-This tutorial starts a server in an empty folder, signs in as its administrator, adds a user and uploads a file as that user over SFTP. It takes a few minutes, most of them the first download.
+This tutorial starts a server in an empty folder, signs in as its administrator, adds a user and uploads a file as that user over SFTP. It takes a few minutes, most of it for the first download.
 
 ## Start the container
 
@@ -17,7 +17,7 @@ docker run -d --name crushftp --restart unless-stopped \
   -p 21:21 -p 443:443 -p 2000-2100:2000-2100 -p 2222:2222 -p 8080:8080 -p 9090:9090 \
   -v /srv/crushftp/config:/config \
   -v /srv/crushftp/files:/mnt/files \
-  markusmcnugen/crushftp:2
+  markusmcnugen/crushftp:latest
 ```
 {{< /tab >}}
 {{< tab name="Docker Compose" >}}
@@ -33,7 +33,7 @@ It maps `./config` and `./files` the same way, and adds every hardening option t
 {{< /tab >}}
 {{< /tabs >}}
 
-The first start finds the volume empty and installs CrushMFT 27, the vendor's current version. Follow it in the log:
+The first start finds an empty volume and installs CrushMFT 27, the vendor's current version. To follow the start in the log:
 
 ```bash
 docker logs -f crushftp
@@ -48,7 +48,7 @@ crushftp-image: 27.0.0_2374: 1677 files placed at the top
 crushftp-image: the administrator crushadmin: the first administrator of a new volume. Its password is in /config/admin-password.txt, readable by root only; sign in, change it, and delete the file if there is one
 ```
 
-The download is about 34 MB. Before anything is installed, the start checks the vendor's signatures over the release and every file's SHA-256 ([Security Model](../../explanation/security-model/)). Your build number will be newer. Press Ctrl+C to leave the log; the server keeps running.
+The download is about 34 MB. Before anything is installed, the start script checks the vendor's signatures over the release and every file's SHA-256 ([Security Model](../../explanation/security-model/)). Your build number will be newer. Press Ctrl+C to stop following the log; the server continues to run.
 
 ## Sign in
 
@@ -64,13 +64,13 @@ Open `http://<server>:8080/` and sign in as `crushadmin` with that password. Cha
 docker exec crushftp rm /config/admin-password.txt
 ```
 
-CrushMFT 27 serves users only once it has a license. The admin pages ask for one at first sign-in; the free license needs an email address.
+CrushMFT 27 lets users sign in only after a license is entered. The admin pages show the license form at the first sign-in; the free license needs an email address.
 
 ## Add a user
 
 Add a user named `alice` in the admin pages' user manager, with `/mnt/files/` as the home folder and permission to upload.
 
-CrushFTP 10 and 11 also add users from their command line, run as the account the server runs as. `FULL` gives every permission in the folder:
+CrushFTP 10 and 11 can also add users from the command line. Run the command as the account the server runs as. `FULL` gives every permission in the folder:
 
 ```bash
 docker exec -w /config crushftp setpriv --reuid=99 --regid=100 --clear-groups \
@@ -79,18 +79,18 @@ docker exec -w /config crushftp setpriv --reuid=99 --regid=100 --clear-groups \
 
 ## Upload a file
 
-SFTP listens on port 2222:
+SFTP uses port 2222:
 
 ```bash
 sftp -P 2222 alice@<server>
 ```
 
-At the `sftp>` prompt, `put notes.txt` uploads a file, `ls -l` lists the folder and `bye` ends the session. The file lands in `/srv/crushftp/files` on the host, owned by uid 99 and gid 100, the account the server runs as.
+At the `sftp>` prompt, `put notes.txt` uploads a file, `ls -l` lists the folder and `bye` ends the session. The file is saved in `/srv/crushftp/files` on the host, owned by uid 99 and gid 100, the account the server runs as.
 
 ## What you have
 
-- `/srv/crushftp/config` holds CrushMFT: its program, settings, users, jobs, keys and logs ([The /config Volume](../../reference/config-volume/)).
-- Each restart looks for a newer build and installs it after the same checks ([How To Update And Go Back](../../how-to/update-and-go-back/)).
-- FTP is on port 21, HTTPS on 443, SFTP on 2222 and HTTP on 8080 ([Ports](../../reference/ports/)).
+- `/srv/crushftp/config` contains CrushMFT: its program, settings, users, jobs, keys and logs ([The /config Volume](../../reference/config-volume/)).
+- At each restart the start script checks for a newer build and, if there is one, installs it after the same checks ([How To Update And Go Back](../../how-to/update-and-go-back/)).
+- FTP uses port 21, HTTPS 443, SFTP 2222 and HTTP 8080 ([Ports](../../reference/ports/)).
 
 Next: [How To Share Host Folders](../../how-to/share-host-folders/) for more folders, or [How To Harden The Container](../../how-to/harden-the-container/).
