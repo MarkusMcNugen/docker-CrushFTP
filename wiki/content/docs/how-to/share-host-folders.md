@@ -48,4 +48,4 @@ If the server cannot write an upload, the client shows a permission error, and C
 
 ## Map only one folder onto /config
 
-`/var/opt/CrushFTP10`, `/var/opt/CrushFTP11`, `/var/opt/CrushMFT27`, `/app/CrushFTP11` and `/app/CrushMFT27` are all links to `/config`, so an old mapping still works. If two of them are mapped at once, one would hide the other, so the start script stops with an error ([How To Fix A Failure](../fix-a-failure/#volumes-are-mapped-onto-config)).
+`/var/opt/CrushFTP10`, `/var/opt/CrushFTP11`, `/var/opt/CrushMFT27`, `/app/CrushFTP11` and `/app/CrushMFT27` are all links to `/config`, so an old mapping still works. If two of them are mapped at once, one would hide the other, so the start script stops with an error ([How To Fix A Failure](../fix-a-failure/#two-folders-are-mapped-to-config)).

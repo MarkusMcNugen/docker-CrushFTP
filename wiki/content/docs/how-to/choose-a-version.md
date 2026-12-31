@@ -3,7 +3,7 @@ title: How To Choose A Version
 weight: 2
 ---
 
-`CRUSHFTP_VERSION` sets the version installed on an empty volume: `27`, `11` or `10`. It is used only while `/config` contains no CrushFTP program. On a volume that already has a version installed, the variable is ignored, and the log shows the version the volume stays on.
+`CRUSHFTP_VERSION` sets the version installed on an empty volume: `27` or `11`. `10` works only with your own copy of CrushFTP 10's zip, as described at the end of this page. It is used only while `/config` contains no CrushFTP program. On a volume that already has a version installed, the variable is ignored, and the log shows the version the volume stays on.
 
 | Version | The vendor's status | License |
 |---|---|---|
