@@ -7,7 +7,7 @@ Every variable the container reads. All are optional. If a value is not allowed,
 
 | Variable | Default | Accepted values | Effect |
 |---|---|---|---|
-| `CRUSHFTP_VERSION` | `27` | `10`, `11`, `27` | The version installed on an empty volume ([How To Choose A Version](../../how-to/choose-a-version/)). On an installed volume it is ignored, and the log shows the version the volume stays on. |
+| `CRUSHFTP_VERSION` | `27` | `27`, `11`, `10` | The version installed on an empty volume. `10` needs your own copy of `CrushFTP10.zip` in the volume ([How To Choose A Version](../../how-to/choose-a-version/)). On an installed volume it is ignored, and the log shows the version the volume stays on. |
 | `CRUSHFTP_UPGRADE` | Empty | `11`, `27` | Upgrades an installed volume to that newer major version ([How To Move To A Newer Version](../../how-to/move-to-a-newer-version/)). If the value is not newer than the installed version, the log shows it and nothing changes. |
 | `CRUSHFTP_UPDATES` | `on` | `on`, `off`, `true`, `false`, `yes`, `no`, `1`, `0` | `off` runs the installed build at each start without checking for a newer one ([How To Update And Go Back](../../how-to/update-and-go-back/#stay-on-one-build)). A new volume still gets its first download, and `CRUSHFTP_UPGRADE` still upgrades a volume. |
 | `CRUSH_ADMIN_USER` | `crushadmin` | Starts with a letter or a digit; letters, digits and `. _ @ -`. | The administrator the image creates or resets. |

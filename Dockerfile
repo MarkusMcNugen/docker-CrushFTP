@@ -37,7 +37,7 @@ RUN apk add --no-cache curl \
 FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89
 
 LABEL org.opencontainers.image.title="crushftp" \
-      org.opencontainers.image.description="CrushFTP 10 and 11 and CrushMFT 27, installed into the volume and updated from the vendor at each start" \
+      org.opencontainers.image.description="CrushMFT 27 or CrushFTP 11, installed into the volume and updated from the vendor at each start" \
       org.opencontainers.image.source="https://github.com/MarkusMcNugen/docker-CrushFTP" \
       org.opencontainers.image.licenses="MIT"
 

@@ -37,13 +37,13 @@ Edit the container, open **Show more settings**, set **CrushFTP upgrade** to `27
 The start script logs the upgrade:
 
 ```text
-crushftp-image: /config holds CrushFTP 11 11.5.5_148
-crushftp-image: CRUSHFTP_UPGRADE=27: moving this volume from CrushFTP 11 to CrushMFT 27
+crushftp-image: /config contains CrushFTP 11 11.5.5_148
+crushftp-image: CRUSHFTP_UPGRADE=27: upgrading this volume from CrushFTP 11 to CrushMFT 27
 crushftp-image: downloading https://www.crushftp.com/early27/CrushMFT27.zip
-crushftp-image: the download holds CrushMFT 27 27.0.0_2374, checked
+crushftp-image: the download contains CrushMFT 27 27.0.0_2374 and passed its checks
 crushftp-image: 11.5.5_148: 10 program entries moved to backup/image/CrushFTP11-11.5.5_148-program
-crushftp-image: 27.0.0_2374: 1677 files placed at the top
-crushftp-image: CrushMFT 27 needs a license of its own: enter it in the admin pages after signing in
+crushftp-image: 27.0.0_2374: 1677 files installed at the top of the volume
+crushftp-image: CrushMFT 27 needs its own license: enter it in the admin pages after you sign in
 ```
 
 You can leave the variable set. Once the volume runs the newer version, each start logs that `CRUSHFTP_UPGRADE` is not newer than the installed version, and changes nothing.
@@ -61,8 +61,8 @@ A volume that ran CrushFTP 10 under this image still uses the image's Derby 10.1
 
 ## An upgrade that stopped halfway
 
-If a start stops after the old program files were moved into `backup/image/`, because of a crash or a stop, the file `.image/upgrade` records the target version. The next start logs `finishing the move to CrushMFT 27 that an earlier start began`, downloads the new version again and installs it.
+If a start stops after the old program files were moved into `backup/image/`, because of a crash or a stop, the file `.image/upgrade` records the target version. The next start logs `finishing the upgrade to CrushMFT 27 that an earlier start began`, downloads the new version again and installs it.
 
 ## Going back
 
-The image never changes a volume to an older version. The folder in `backup/image/` contains the old program files. To run the old version again, stop the container, move the new version's program files out of `/config`, and move the old ones back.
+The image never changes a volume to an older version. The folder in `backup/image/` contains the old program files. To run the old version again, stop the container, move the new version's program files out of `/config`, and move the old ones back. Keep CrushFTP 10's folder in `backup/image/` until you no longer need it, because its vendor removed the download.

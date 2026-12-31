@@ -7,9 +7,8 @@ weight: 2
 
 | Version | The vendor's status | License |
 |---|---|---|
-| CrushMFT 27 (`27`, the default) | Current | Needs its own license. A free license needs an email address. |
-| CrushFTP 11 (`11`) | Sunset: security fixes only. | Needs its own license. |
-| CrushFTP 10 (`10`) | End of life: no fixes. | Needs its own license. |
+| CrushMFT 27 (`27`, the default) | Current. | Needs its own license. A free license needs an email address. |
+| CrushFTP 11 (`11`) | Security fixes only, until December 1, 2028. | Needs its own license. |
 
 {{< tabs >}}
 {{< tab name="Docker" selected=true >}}
@@ -29,12 +28,22 @@ services:
 {{< /tab >}}
 {{< /tabs >}}
 
-The first start then logs `an empty volume: installing CrushFTP 11, its newest build`.
+The first start then logs `the volume is empty: installing the newest build of CrushFTP 11`.
 
 ## Which to pick
 
 - **CrushMFT 27** for a new server. It is the version the vendor develops, and its releases are signed; the image checks the signature of each release before installing it ([Security Model](../../explanation/security-model/#signed-releases)).
 - **CrushFTP 11** if you already have a license for it, or if your setup needs a feature CrushMFT 27 does not have yet. The vendor still releases security fixes for it.
-- **CrushFTP 10** only for a setup that cannot be upgraded yet. The vendor no longer fixes it, so the image replaces its vulnerable BouncyCastle and Derby jars with fixed releases and prints a warning at every start ([CrushFTP 10's Libraries](../../reference/crushftp-10-libraries/)). The vendor publishes no build page for CrushFTP 10 that the image could check first, so each start downloads it again, about 93 MB.
+
+## CrushFTP 10
+
+CrushFTP 10 is at its end of life: it gets no more security fixes, and its vendor removed the download. The image can still install it from your own copy of the zip:
+
+1. Put `CrushFTP10.zip` in the empty folder mapped to `/config`.
+2. Set `CRUSHFTP_VERSION` to `10` and start the container.
+
+The image checks the zip and installs it, and never changes or deletes it. Version 10's zip is not signed, so the checks find a damaged or wrong zip, but not one that someone altered. Use a copy of 10.8.5 that was downloaded from the vendor: attackers have taken over servers that ran older versions (CVE-2025-54309).
+
+A volume that already has CrushFTP 10 installed still starts, also without updates. The image replaces its vulnerable BouncyCastle and Derby jars with fixed releases and prints a warning at every start, and a second one if the version is older than 10.8.5 ([CrushFTP 10's Libraries](../../reference/crushftp-10-libraries/)). Keep a copy of the volume, because the program files cannot be downloaded again, and plan the upgrade to CrushMFT 27.
 
 A volume is upgraded to a newer version only when you set `CRUSHFTP_UPGRADE` ([How To Move To A Newer Version](../move-to-a-newer-version/)).

@@ -24,11 +24,11 @@ The template sets:
 
 The other settings are under **Show more settings**: **CrushFTP upgrade**, **Admin user**, **Admin password**, **Java memory**, **PUID**, **PGID**, the health check's protocol and port, and the second HTTP port, `9090` ([Environment Variables](../../reference/environment-variables/)).
 
-`--stop-timeout=120` gives CrushFTP two minutes to finish its transfers and save its state when the container stops; Docker's default is 10 seconds.
+With `--stop-timeout=120`, CrushFTP has two minutes to finish its transfers and save its state when the container stops; Docker's default is 10 seconds.
 
 ## What the first start does
 
-The first start finds the Config folder empty and installs the version set in **CrushFTP version**: CrushMFT 27, or CrushFTP 10 or 11 if it is set to `10` or `11` ([How To Choose A Version](../choose-a-version/)). It downloads the vendor's newest build, checks it, and creates the first administrator, `crushadmin`, with a random password in `admin-password.txt` in the Config folder, readable by root only.
+The first start finds the Config folder empty and installs the version set in **CrushFTP version**: CrushMFT 27, or CrushFTP 11 if it is set to `11` ([How To Choose A Version](../choose-a-version/)). It downloads the vendor's newest build, checks it, and creates the first administrator, `crushadmin`, with a random password in `admin-password.txt` in the Config folder, readable by root only.
 
 Read the password from the Unraid terminal:
 
@@ -46,4 +46,4 @@ The server runs as uid 99 and gid 100, Unraid's `nobody:users`, the owner of Unr
 
 ## Use an existing CrushFTP 10 container
 
-A container installed from the old CrushFTP 10 template maps its folder to `/var/opt/CrushFTP10`. In the new image that path is a link to `/config`, so the container works with the new image and stays on CrushFTP 10 ([How To Move From The Old Image](../come-from-the-old-image/)). Set **CrushFTP upgrade** to `11` or `27` to upgrade it ([How To Move To A Newer Version](../move-to-a-newer-version/)).
+A container installed from the old CrushFTP 10 template maps its folder to `/var/opt/CrushFTP10`. In the new image that path is a link to `/config`, so the container works with the new image and stays on CrushFTP 10, without updates ([How To Move From The Old Image](../come-from-the-old-image/)). Set **CrushFTP upgrade** to `27` or `11` to upgrade it ([How To Move To A Newer Version](../move-to-a-newer-version/)).

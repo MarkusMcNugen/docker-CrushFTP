@@ -40,15 +40,15 @@ docker logs -f crushftp
 ```
 
 ```text
-crushftp-image: giving /config to 99:100: 1 of its files and folders belonged to another user
-crushftp-image: an empty volume: installing CrushMFT 27, its newest build
+crushftp-image: changing the owner of 1 files and folders in /config to 99:100
+crushftp-image: the volume is empty: installing the newest build of CrushMFT 27
 crushftp-image: downloading https://www.crushftp.com/early27/CrushMFT27.zip
-crushftp-image: the download holds CrushMFT 27 27.0.0_2374, checked
-crushftp-image: 27.0.0_2374: 1677 files placed at the top
-crushftp-image: the administrator crushadmin: the first administrator of a new volume. Its password is in /config/admin-password.txt, readable by root only; sign in, change it, and delete the file if there is one
+crushftp-image: the download contains CrushMFT 27 27.0.0_2374 and passed its checks
+crushftp-image: 27.0.0_2374: 1677 files installed at the top of the volume
+crushftp-image: the administrator crushadmin: the first administrator of a new volume. The password is in /config/admin-password.txt, readable by root only. Sign in, change the password, and delete the file if there is one
 ```
 
-The download is about 34 MB. Before anything is installed, the start script checks the vendor's signatures over the release and every file's SHA-256 ([Security Model](../../explanation/security-model/)). Your build number will be newer. Press Ctrl+C to stop following the log; the server continues to run.
+The download is about 42 MB. Before anything is installed, the start script checks the vendor's signatures over the release and every file's SHA-256 ([Security Model](../../explanation/security-model/)). Your build number will be newer. Press Ctrl+C to stop following the log; the server continues to run.
 
 ## Sign in
 
@@ -70,7 +70,7 @@ CrushMFT 27 lets users sign in only after a license is entered. The admin pages 
 
 Add a user named `alice` in the admin pages' user manager, with `/mnt/files/` as the home folder and permission to upload.
 
-CrushFTP 10 and 11 can also add users from the command line. Run the command as the account the server runs as. `FULL` gives every permission in the folder:
+CrushFTP 10 and 11 can also add users from the command line. Run the command as the account the server runs as. `FULL` means every permission in the folder:
 
 ```bash
 docker exec -w /config crushftp setpriv --reuid=99 --regid=100 --clear-groups \

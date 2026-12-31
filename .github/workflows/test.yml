@@ -40,6 +40,8 @@ jobs:
             runner: ubuntu-24.04-arm
             scope: linux-arm64
     runs-on: ${{ matrix.runner }}
+    env:
+      HAS_CRUSHFTP10: ${{ secrets.CRUSHFTP10_DEPLOY_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -53,5 +55,18 @@ jobs:
           tags: crushftp:ci
           cache-from: type=gha,scope=${{ matrix.scope }}
           cache-to: type=gha,mode=max,scope=${{ matrix.scope }}
+      # CrushFTP 10's vendor removed its download, so the tests use a copy in
+      # a private repository. Dependabot's runs get no secrets, so they skip
+      # the scenarios that need it.
+      - name: CrushFTP 10's zip
+        if: env.HAS_CRUSHFTP10 == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: MarkusMcNugen/crushftp10-test-copy
+          ssh-key: ${{ secrets.CRUSHFTP10_DEPLOY_KEY }}
+          persist-credentials: false
+          path: crushftp10
       - name: Integration tests
+        env:
+          CRUSHFTP10_ZIP: ${{ env.HAS_CRUSHFTP10 == 'true' && format('{0}/crushftp10/CrushFTP10.zip', github.workspace) || '' }}
         run: tests/run-tests.sh crushftp:ci

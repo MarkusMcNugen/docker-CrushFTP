@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0
+
+CrushFTP's vendor removed the download of CrushFTP 10, which is at its end of life.
+
+- CrushFTP 10 is no longer downloaded. To install it on an empty volume, put your own copy of `CrushFTP10.zip` in the volume and set `CRUSHFTP_VERSION` to `10`. The image checks the zip and never deletes it. Without the zip, the start stops with an error.
+- A volume that already has CrushFTP 10 installed still starts, and gets no more updates. `CRUSHFTP_UPGRADE` still upgrades it to 11 or 27.
+- A CrushFTP 10 older than 10.8.5 prints a warning at every start: attackers have taken over servers through a flaw in those versions (CVE-2025-54309), and the image can no longer update them.
+- On a volume that has settings but no program files, `CRUSHFTP_UPGRADE` installs the version it is set to. The error message already told you to do this, but the variable had no effect there.
+- The start script's messages are reworded in plain language, and the documentation lists the new text. A script that searches the container's log for one of the old messages needs the new one.
+- The start script's note about a newer image uses the `latest` tag.
+- The banner at start is CrushFTP's logo cropped to its shape, with the lines between the fingers and the thumb at every size, a flat orange, and one console color for each color of the logo.
+- The test that CrushMFT 27 leaves Java to the image checks for the line CrushMFT 27.1.0 logs, and is no longer skipped.
+
 ## 2.0.4
 
 The image is 2.0.3's, rebuilt; 2.0.3's weekly rebuild of December 14 stopped before publishing.

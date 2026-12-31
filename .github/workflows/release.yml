@@ -99,7 +99,18 @@ jobs:
           tags: crushftp:ci
           cache-from: type=gha,scope=${{ matrix.scope }}
           cache-to: type=gha,mode=max,scope=${{ matrix.scope }}
+      # CrushFTP 10's vendor removed its download, so the tests use a copy in
+      # a private repository.
+      - name: CrushFTP 10's zip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: MarkusMcNugen/crushftp10-test-copy
+          ssh-key: ${{ secrets.CRUSHFTP10_DEPLOY_KEY }}
+          persist-credentials: false
+          path: crushftp10
       - name: Integration tests
+        env:
+          CRUSHFTP10_ZIP: ${{ github.workspace }}/crushftp10/CrushFTP10.zip
         run: tests/run-tests.sh crushftp:ci
       - name: Vulnerability report
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -197,7 +208,7 @@ jobs:
       - name: Set the Docker Hub description and overview
         if: env.DOCKERHUB_README_TOKEN != ''
         env:
-          DESCRIPTION: CrushFTP 10 and 11 or CrushMFT 27, installed and updated from the vendor at each start
+          DESCRIPTION: CrushMFT 27 or CrushFTP 11, installed and updated from the vendor at each start
         run: |
           set -euo pipefail
           # The token reaches curl on stdin and the session token in a file,

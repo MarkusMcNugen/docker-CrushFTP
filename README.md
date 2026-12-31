@@ -4,7 +4,7 @@
 
 # CrushFTP
 
-**CrushFTP 10 and 11 or CrushMFT 27 in one container, installed in its volume and updated to the vendor's newest build each time it starts.**
+**CrushMFT 27 or CrushFTP 11 in one container, installed in its volume and updated to the vendor's newest build each time it starts.**
 
 [![Release](https://img.shields.io/github/actions/workflow/status/MarkusMcNugen/docker-CrushFTP/release.yml?label=release&style=flat-square)](https://github.com/MarkusMcNugen/docker-CrushFTP/actions/workflows/release.yml)
 [![Docker Hub](https://img.shields.io/docker/v/markusmcnugen/crushftp?sort=semver&label=docker%20hub&style=flat-square)](https://hub.docker.com/r/markusmcnugen/crushftp)
@@ -19,7 +19,8 @@ Every download is checked before it is installed, the server runs as an unprivil
 
 ## Features
 
-- One image for CrushFTP 10 and 11 and CrushMFT 27. An empty volume gets CrushMFT 27; set `CRUSHFTP_VERSION` to `10` or `11` to install CrushFTP 10 or 11 instead ([How To Choose A Version](https://wiki.variablyconstant.com/docker-crushftp/how-to/choose-a-version/)).
+- One image for CrushMFT 27 and CrushFTP 11. An empty volume gets CrushMFT 27; set `CRUSHFTP_VERSION` to `11` to install CrushFTP 11 instead ([How To Choose A Version](https://wiki.variablyconstant.com/docker-crushftp/how-to/choose-a-version/)).
+- A volume that already has CrushFTP 10 installed still starts, and `CRUSHFTP_UPGRADE` upgrades it to 11 or 27. A new CrushFTP 10 volume needs your own copy of `CrushFTP10.zip`, because its vendor removed the download.
 - Each start installs the vendor's newest build of the installed version, downloading it only when it is newer. A build is never replaced with an older one, and the volume changes to another major version only when `CRUSHFTP_UPGRADE` is set to `11` or `27` ([Versions And Updates](https://wiki.variablyconstant.com/docker-crushftp/reference/versions-and-updates/)).
 - Every download is checked before anything is installed: HTTPS only, the CRC and size of every file in the zip, safe file names, and for CrushMFT 27 the vendor's Ed25519 signatures and every file's SHA-256.
 - No default password. The first administrator gets a random password in a file only root can read, and the log never shows it ([How To Set The Administrator](https://wiki.variablyconstant.com/docker-crushftp/how-to/set-the-administrator/)).
@@ -39,21 +40,21 @@ docker run -d --name crushftp --restart unless-stopped \
 docker exec crushftp cat /config/admin-password.txt
 ```
 
-The first start downloads CrushMFT 27 (about 34 MB), checks it, and creates the administrator `crushadmin`. The second command prints its password. Sign in at `http://<host>:8080/`, change the password, and delete the file. CrushMFT 27 lets users sign in only after a license is entered in its admin pages; the free license needs an email address.
+The first start downloads CrushMFT 27 (about 42 MB), checks it, and creates the administrator `crushadmin`. The second command prints its password. Sign in at `http://<host>:8080/`, change the password, and delete the file. CrushMFT 27 lets users sign in only after a license is entered in its admin pages; the free license needs an email address.
 
-For CrushFTP 11 or 10, add `-e CRUSHFTP_VERSION=11` (or `10`) to the first start. [compose.yaml](https://github.com/MarkusMcNugen/docker-CrushFTP/blob/main/compose.yaml) is the same setup with every hardening option the image supports. On Unraid, install CrushFTP from Community Applications ([How To Run It On Unraid](https://wiki.variablyconstant.com/docker-crushftp/how-to/run-on-unraid/)). [Your First Server](https://wiki.variablyconstant.com/docker-crushftp/tutorial/first-server/) continues with adding a user and uploading a file over SFTP.
+For CrushFTP 11, add `-e CRUSHFTP_VERSION=11` to the first start. [compose.yaml](https://github.com/MarkusMcNugen/docker-CrushFTP/blob/main/compose.yaml) is the same setup with every hardening option the image supports. On Unraid, install CrushFTP from Community Applications ([How To Run It On Unraid](https://wiki.variablyconstant.com/docker-crushftp/how-to/run-on-unraid/)). [Your First Server](https://wiki.variablyconstant.com/docker-crushftp/tutorial/first-server/) continues with adding a user and uploading a file over SFTP.
 
 ## Why this image
 
-CrushFTP publishes images of its own: `crushftp/crushmft27`, signed and without a shell, and `crushftp/crushftp11`. This image also offers CrushFTP 10, upgrades a volume to a newer major version in place, runs as Unraid's `nobody:users`, and has no default password for CrushFTP 11.
+CrushFTP publishes images of its own: `crushftp/crushmft27`, signed and without a shell, and `crushftp/crushftp11`. This image also starts existing CrushFTP 10 volumes, upgrades a volume to a newer major version in place, runs as Unraid's `nobody:users`, and has no default password for CrushFTP 11.
 
 ## Versions
 
 | Version | The vendor's status |
 |---|---|
-| CrushMFT 27 | Current |
-| CrushFTP 11 | Sunset: security fixes only. |
-| CrushFTP 10 | End of life: no fixes. The image replaces its vulnerable BouncyCastle and Derby jars and prints a warning at every start. |
+| CrushMFT 27 | Current. |
+| CrushFTP 11 | Security fixes only, until December 1, 2028. |
+| CrushFTP 10 | End of life, and the download is removed. An installed CrushFTP 10 still starts, and a new one is installed only from your own copy of the zip. It gets no updates. The image replaces its vulnerable BouncyCastle and Derby jars and prints a warning at every start. |
 
 Once a version is installed, the volume stays on it at every start. Setting `CRUSHFTP_UPGRADE` to `11` or `27` upgrades it to that version and moves the old program files into `backup/image/` ([How To Move To A Newer Version](https://wiki.variablyconstant.com/docker-crushftp/how-to/move-to-a-newer-version/)). Each version needs its own license.
 
@@ -63,7 +64,7 @@ Once a version is installed, the volume stays on it at every start. Setting `CRU
 
 | Variable | Default | What it sets |
 |---|---|---|
-| `CRUSHFTP_VERSION` | `27` | The version installed on an empty volume: `10`, `11` or `27`. |
+| `CRUSHFTP_VERSION` | `27` | The version installed on an empty volume: `27`, `11`, or `10` from your own copy of its zip. |
 | `CRUSHFTP_UPGRADE` | | Upgrades an installed volume to a newer major version: `11` or `27`. |
 | `CRUSHFTP_UPDATES` | `on` | Set to `off` to turn off the check for a newer build at start, so the installed build is not updated. |
 | `CRUSH_ADMIN_PASSWORD_FILE` | | A file, such as a Docker secret, that contains the first administrator's password. |

@@ -3,7 +3,7 @@ title: CrushFTP Wiki
 toc: false
 ---
 
-CrushFTP 10 and 11 or CrushMFT 27 in one container. It installs the version you choose in its `/config` volume, checks every download, updates to the vendor's newest build at each start, and runs the server as an unprivileged user with no default password.
+CrushMFT 27 or CrushFTP 11 in one container. It installs the version you choose in its `/config` volume, checks every download, updates to the vendor's newest build at each start, and runs the server as an unprivileged user with no default password.
 
 {{< cards >}}
   {{< card link="docs/tutorials/" title="Tutorials" subtitle="Your first server: a container, the administrator's password, a user and an SFTP upload." icon="academic-cap" >}}
@@ -33,7 +33,7 @@ CrushFTP 10 and 11 or CrushMFT 27 in one container. It installs the version you 
 | Page | What it covers |
 |---|---|
 | [How To Run It On Unraid](docs/how-to/run-on-unraid/) | The template's settings, the Config folder, and what the first start does. |
-| [How To Choose A Version](docs/how-to/choose-a-version/) | CrushFTP 10 or 11 or CrushMFT 27 for an empty volume, and their licenses. |
+| [How To Choose A Version](docs/how-to/choose-a-version/) | CrushMFT 27 or CrushFTP 11 for an empty volume, their licenses, and what still works with CrushFTP 10. |
 | [How To Move To A Newer Version](docs/how-to/move-to-a-newer-version/) | `CRUSHFTP_UPGRADE`, what stays in place, and which files are moved into `backup/image/`. |
 | [How To Move From The Old Image](docs/how-to/come-from-the-old-image/) | The mapped path, the one-time password reset, and the change of owner. |
 | [How To Set The Administrator](docs/how-to/set-the-administrator/) | A password of your own, a Docker secret, and a reset. |

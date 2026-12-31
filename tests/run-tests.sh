@@ -7,8 +7,10 @@
 #   SCENARIOS="helper fresh27" tests/run-tests.sh [image]
 #
 # Without an image argument, the image is built from the repository first.
-# ENGINE picks the container engine (default: docker, else podman).
-# SCENARIOS picks which scenarios run (default: all of them, in order).
+# ENGINE sets the container engine (default: docker, else podman).
+# SCENARIOS sets which scenarios run (default: all of them, in order).
+# CRUSHFTP10_ZIP is the path of CrushFTP 10's zip, which the vendor no
+# longer offers; the checks that need CrushFTP 10 are skipped without it.
 # Exits non-zero when any check fails.
 #
 # Checks are single-quoted strings handed to eval, so they expand after
@@ -26,7 +28,7 @@ RUN_ID=crushftp-test-$$
 CLIENT=$RUN_ID-client
 WORK=$(mktemp -d)
 HELPER=(-cp /usr/local/lib/crushftp-image CrushImage)
-ALL_SCENARIOS=(helper fresh27 fresh11 fresh10 legacy update upgrade volumes hardened)
+ALL_SCENARIOS=(helper fresh27 fresh11 own10 legacy update upgrade volumes hardened)
 PASSED=0
 FAILED=0
 FAILURES=()
@@ -55,8 +57,8 @@ fail() {
     if [[ -n ${2:-} ]]; then printf '%s\n' "$2" | sed 's/^/        | /' | tail -20; fi
 }
 
-# skip <name> <reason>: a check the vendor's side left nothing to test this
-# run; it neither passes nor fails, and the summary names it with the reason.
+# skip <name> <reason>: a check that cannot run here. It neither passes nor
+# fails, and the summary lists it with the reason.
 skip() {
     SKIPPED=$((SKIPPED + 1))
     SKIPS+=("$1 ($2)")
@@ -119,29 +121,14 @@ ready() {
     return 1
 }
 
-# logged <name> <text>: waits up to 60 s for the container's log to hold the
-# text, since the server writes some lines after it first answers; OUT holds
-# the log.
+# logged <name> <text>: waits up to 60 s until the container's log contains
+# the text, since the server writes some lines after its health check passes;
+# OUT contains the log.
 logged() {
     local i
     for ((i = 0; i < 60; i++)); do
         capture logs "$1"
         has "$2" && return 0
-        sleep 1
-    done
-    return 1
-}
-
-# java_left_to_image <name>: waits up to 60 s for CrushMFT's update check.
-# Returns 0 when it says it leaves Java to the image, 2 when it says the
-# vendor's update feed has no release yet, which ends the check before it
-# looks at Java, and 1 when it says neither; OUT holds the log.
-java_left_to_image() {
-    local i
-    for ((i = 0; i < 60; i++)); do
-        capture logs "$1"
-        has "the image is what gets updated" && return 0
-        has "no release is published" && return 2
         sleep 1
     done
     return 1
@@ -159,13 +146,36 @@ started() {
 fetch_zip() {
     local major=$1 file
     case $major in
-        10) file=CrushFTP10.zip ;;
         11) file=CrushFTP11.zip ;;
         27) file=CrushMFT27.zip ;;
     esac
     mkdir -p "$WORK/zips"
     [[ -s $WORK/zips/$file ]] && return 0
     curl -fsSL -o "$WORK/zips/$file" "https://www.crushftp.com/early$major/$file" || die "the vendor's $file could not be downloaded"
+}
+
+# have_ten <scenario>: returns 0 when CRUSHFTP10_ZIP is set to a file.
+# Without it, the summary lists the scenario as skipped.
+have_ten() {
+    if [[ -z ${CRUSHFTP10_ZIP:-} ]]; then
+        skip "$1: the checks that need CrushFTP 10" "CRUSHFTP10_ZIP is not set, and the vendor has removed CrushFTP 10's download"
+        return 1
+    fi
+    [[ -s $CRUSHFTP10_ZIP ]] || die "CRUSHFTP10_ZIP is set to $CRUSHFTP10_ZIP, and that file is missing or empty"
+}
+
+# ten <volume> <password>: unzips CrushFTP 10 into the volume as root, as
+# the old image did, and makes the administrator crushadmin.
+ten() {
+    engine run --rm -v "$1:/old" -v "$CRUSHFTP10_ZIP:/CrushFTP10.zip:ro" -e PASSWORD="$2" --entrypoint sh "$IMAGE" -c '
+        cd /tmp && unzip -q /CrushFTP10.zip && cp -a CrushFTP10/. /old/ && cd /old &&
+        java -jar CrushFTP.jar -a crushadmin "$PASSWORD" >/dev/null' || die "the CrushFTP 10 volume could not be made"
+}
+
+# owned_by_nobody <volume>: Unraid makes an appdata folder as nobody:users,
+# so the folder is 99:100 and only its contents are root's.
+owned_by_nobody() {
+    engine run --rm -v "$1:/v" --entrypoint chown "$IMAGE" 99:100 /v || die "the volume's owner could not be changed to 99:100"
 }
 
 helper() { capture engine run --rm -v "$WORK:/w:ro" --entrypoint java "$IMAGE" "${HELPER[@]}" "$@"; }
@@ -207,9 +217,9 @@ sftp_upload() {
                 -P 2222 -b /batch prober@127.0.0.1'
 }
 
-# booted <name> <database>: waits up to 60 s for the db.lck Derby keeps in a
+# booted <name> <database>: waits up to 60 s for db.lck, which is in a
 # database's folder while the running server has that database open; on
-# failure OUT holds the folder's listing.
+# failure OUT contains the folder's listing.
 booted() {
     local i
     for ((i = 0; i < 60; i++)); do
@@ -220,9 +230,9 @@ booted() {
     return 1
 }
 
-# derby_version <volume> <database>: asks Derby's ij, as uid 99 on the
-# stopped volume, for the version of the format the database is in; OUT
-# holds ij's output, a line such as "10.17".
+# derby_version <volume> <database>: runs Derby's ij, as uid 99 on the
+# stopped volume, to read the version of the database's format; OUT contains
+# ij's output, a line such as "10.17".
 derby_version() {
     capture engine run --rm -i --user 99:100 -w /tmp -v "$1:/config" --entrypoint java "$IMAGE" \
         -cp /config/plugins/lib/derby.jar:/config/plugins/lib/derbyshared.jar:/config/plugins/lib/derbytools.jar \
@@ -244,11 +254,11 @@ scenario_helper() {
     helper check /w/zips/CrushMFT27.zip 27
     expect "helper: the vendor's 27 zip passes its signature and file checks" eval '((RC == 0)) && has "27 27."'
     helper check /w/fixtures/27-file-changed.zip 27
-    expect "helper: a 27 file changed after signing is refused" eval '((RC == 2)) && has "is not the file release.txt names"'
+    expect "helper: a 27 file changed after signing is refused" eval '((RC == 2)) && has "is not the file listed in release.txt"'
     helper check /w/fixtures/27-release-changed.zip 27
     expect "helper: a release.txt changed after signing is refused" eval '((RC == 2)) && has "did not sign release.txt"'
     helper check /w/fixtures/27-root-unknown.zip 27
-    expect "helper: a release signed under an unknown root is refused" eval '((RC == 2)) && has "which this image does not know"'
+    expect "helper: a release signed under an unknown root is refused" eval '((RC == 2)) && has "which is not one of the roots in this image"'
 
     helper check /w/zips/CrushFTP11.zip 11
     expect "helper: the vendor's 11 zip passes its checks" eval '((RC == 0)) && has "11 11."'
@@ -278,7 +288,6 @@ fresh() {
     local major=$1 name=$2 product volume=$WORK/$2 before
     mkdir -p "$volume"
     case $major in
-        10) product="CrushFTP 10" ;;
         11) product="CrushFTP 11" ;;
         27) product="CrushMFT 27" ;;
     esac
@@ -290,8 +299,8 @@ fresh() {
     started "$name" "$major: a new volume starts" || return
 
     capture logs "$name"
-    expect "$major: a new volume gets $product" has "an empty volume: installing $product"
-    expect "$major: the download is checked" has "the download holds $product"
+    expect "$major: a new volume gets $product" has "the volume is empty: installing the newest build of $product"
+    expect "$major: the download is checked" has "the download contains $product"
     expect "$major: the first administrator is made" has "the first administrator of a new volume"
     local password
     password=$(inside "$name" cat /config/admin-password.txt)
@@ -301,38 +310,21 @@ fresh() {
     capture inside "$name" ps -o user,args
     expect "$major: the server runs as crushftp" eval 'grep -E "^crushftp +java" <<<"$OUT" >/dev/null'
     capture inside "$name" sh -c 'grep CapEff /proc/$(pgrep -f "java .*-d$")/status'
-    expect "$major: the server keeps only CAP_NET_BIND_SERVICE" eval 'grep -q "0000000000000400" <<<"$OUT"'
+    expect "$major: the server has only CAP_NET_BIND_SERVICE" eval 'grep -q "0000000000000400" <<<"$OUT"'
     web_sign_in "$name"
     expect "$major: the administrator signs in with the password in the file" has "<response>success</response>"
     if [[ $major == 27 ]]; then
-        expect "27: the server log reaches the container's output" logged "$name" "Log target Console (container) started"
+        expect "27: the server log is in the container's output" logged "$name" "Log target Console (container) started"
         capture inside "$name" sh -c 'tr "\0" " " </proc/$(pgrep -f "java .*-d$")/cmdline'
         expect "27: the server is told it runs in a container" has "-Dcrushmft.container=true"
-        java_left_to_image "$name"
-        case $? in
-            0) pass "27: CrushMFT leaves Java to the image" ;;
-            2) skip "27: CrushMFT leaves Java to the image" "CrushFTP's update feed has no 27 release yet, so CrushMFT's update check ends before Java" ;;
-            *) fail "27: CrushMFT leaves Java to the image" "$OUT" ;;
-        esac
+        expect "27: CrushMFT leaves Java to the image" logged "$name" "a newer Java comes with a newer image"
     else
         sftp_upload "$name"
         expect "$major: an SFTP user signs in and uploads" has "uploaded.txt"
     fi
     capture logs "$name"
-    if [[ $major == 10 ]]; then
-        expect "10: the start says CrushFTP 10 is end of life" has "CrushFTP 10 is end of life"
-        expect "10: the image's BouncyCastle and Derby jars are put in place" has "plugins/lib now holds bcpkix-jdk18on"
-        expect "10: the BouncyCastle jar 10.8.5 asks for is supplied" has "now provides it from plugins/lib/bcprov-jdk18on.jar"
-        expect "10: BouncyCastle loads" lacks "BCProxy:Failed to find"
-        capture inside "$name" sh -c 'for jar in /usr/local/lib/crushftp-image/libraries/*.jar; do
-                name=${jar##*/}; cmp "$jar" "/config/plugins/lib/${name%-[0-9]*}.jar" || exit 1; done'
-        expect "10: plugins/lib holds every jar the image carries" eval '((RC == 0))'
-        capture inside "$name" cat /config/CrushFTP.log
-        expect "10: CrushFTP finds every class it loads" eval 'lacks "ClassNotFoundException" && lacks "NoClassDefFoundError" && lacks "NoSuchMethodError"'
-        capture inside "$name" ls /config/statsDB/service.properties /config/syncsDB/service.properties
-        expect "10: Derby makes the statistics and sync databases" eval '((RC == 0))'
-    elif [[ $major == 11 ]]; then
-        expect "11: a new 11 volume keeps the vendor's own jars" lacks "plugins/lib now holds"
+    if [[ $major == 11 ]]; then
+        expect "11: a new 11 volume uses the vendor's own jars" lacks "plugins/lib now contains"
     fi
 
     before=$(inside "$name" cat /config/admin-password.txt)
@@ -340,41 +332,61 @@ fresh() {
     engine start "$RUN_ID-$name" >/dev/null
     started "$name" "$major: the volume starts again" || return
     capture logs "$name"
-    expect "$major: a second start installs nothing" eval '[[ $(count "an empty volume") -eq 1 ]]'
-    if [[ $major != 10 ]]; then
-        expect "$major: a second start reads the build page and downloads nothing" eval 'has "is the newest build" && [[ $(count "downloading") -eq 1 ]]'
-    else
-        expect "10: a second start leaves plugins/lib as it is" eval '[[ $(count "plugins/lib now holds") -eq 1 ]]'
-        expect "10: each start warns once that CrushFTP 10 is end of life" eval '[[ $(count "CrushFTP 10 is end of life") -eq 2 ]]'
-    fi
+    expect "$major: a second start installs nothing" eval '[[ $(count "the volume is empty") -eq 1 ]]'
+    expect "$major: a second start reads the build page and downloads nothing" eval 'has "is the newest build" && [[ $(count "downloading") -eq 1 ]]'
     capture inside "$name" cat /config/admin-password.txt
     expect "$major: a second start leaves the administrator alone" eval '[[ $OUT == "$before" ]]'
 
     capture engine stop -t 120 "$RUN_ID-$name"
     capture engine inspect -f '{{.State.ExitCode}}' "$RUN_ID-$name"
     expect "$major: a stop ends the server with its own shutdown" eval '[[ $OUT == 143 ]]'
-    if [[ $major == 10 ]]; then
-        derby_version "$volume" statsDB
-        expect "10: Derby 10.17 made the statistics database" eval 'grep -Eq "^10\.17 *$" <<<"$OUT"'
-    fi
 }
 
 scenario_fresh27() { fresh 27 fresh27; }
 scenario_fresh11() { fresh 11 fresh11; }
-scenario_fresh10() { fresh 10 fresh10; }
+
+# A new CrushFTP 10 volume, installed from the user's own zip.
+scenario_own10() {
+    local volume=$WORK/own10
+    have_ten own10 || return
+    mkdir -p "$volume"
+    cp "$CRUSHFTP10_ZIP" "$volume/CrushFTP10.zip"
+    start own10 -v "$volume:/config" -e CRUSHFTP_VERSION=10
+    started own10 "own10: an empty volume with CrushFTP10.zip starts" || return
+    capture logs own10
+    expect "own10: CrushFTP 10 is installed from the zip, and nothing is downloaded" \
+        eval 'has "from your own copy, /config/CrushFTP10.zip" && has "files installed" && lacks "downloading"'
+    expect "own10: the first administrator is made" has "the first administrator of a new volume"
+    web_sign_in own10
+    expect "own10: the administrator signs in with the password in the file" has "<response>success</response>"
+    stop own10
+    engine start "$RUN_ID-own10" >/dev/null
+    started own10 "own10: the volume starts again" || return
+    capture logs own10
+    expect "own10: a second start installs nothing" eval '[[ $(count "from your own copy") -eq 1 ]]'
+    expect "own10: 10.8.5 starts without the warning about older versions" lacks "CVE-2025-54309"
+    capture cmp "$CRUSHFTP10_ZIP" "$volume/CrushFTP10.zip"
+    expect "own10: the zip is not changed or deleted" eval '((RC == 0))'
+    stop own10
+
+    engine run --rm --user 99:100 -v "$volume:/v" -v "$PWD/tests:/tests:ro" python:3-alpine \
+        python3 /tests/age-build.py /v/CrushFTP.jar 10.8.4 >/dev/null || die "the installed version could not be aged"
+    engine start "$RUN_ID-own10" >/dev/null
+    expect "own10: a version before 10.8.5 is warned about CVE-2025-54309" logged own10 "a flaw in CrushFTP 10.8.4_"
+}
 
 # A volume as the old image and its Unraid template left it: CrushFTP 10
 # unzipped by root, the admin_user_set marker, the administrator whose
 # password that image set at every start to CRUSH_ADMIN_PASSWORD, which the
 # template fills with crushadmin, and the statistics and sync databases its
-# server made with the Derby 10.12 the zip ships.
+# server made with the Derby 10.12 in the zip.
 scenario_legacy() {
     local volume=$WORK/legacy before
+    have_ten legacy || return
     mkdir -p "$volume"
-    fetch_zip 10
-    engine run --rm -v "$volume:/old" -v "$WORK/zips:/zips:ro" --entrypoint sh "$IMAGE" -c '
-        cd /tmp && unzip -q /zips/CrushFTP10.zip && cp -a CrushFTP10/. /old/ && cd /old &&
-        java -jar CrushFTP.jar -a crushadmin crushadmin >/dev/null && touch admin_user_set || exit 1
+    ten "$volume" crushadmin
+    engine run --rm -v "$volume:/old" --entrypoint sh "$IMAGE" -c '
+        cd /old && touch admin_user_set || exit 1
         java -Ddir=/old/ -jar plugins/lib/CrushFTPJarProxy.jar -d >/dev/null 2>&1 &
         server=$!
         for _ in $(seq 1 120); do
@@ -385,29 +397,35 @@ scenario_legacy() {
         kill "$server"
         wait "$server"
         [ -f statsDB/service.properties ] && [ -f syncsDB/service.properties ]' ||
-        die "the old image's volume could not be made"
-    engine run --rm -v "$volume:/v" -v "$PWD/tests:/tests:ro" python:3-alpine python3 /tests/age-build.py /v/CrushFTP.jar >/dev/null ||
-        die "the old image's build could not be made older"
-    # Unraid makes an appdata folder as nobody:users, so only its contents are root's.
-    engine run --rm -v "$volume:/v" --entrypoint chown "$IMAGE" 99:100 /v || die "the old image's folder could not be given to 99:100"
+        die "the old image's databases could not be made"
+    owned_by_nobody "$volume"
 
     start legacy -v "$volume:/var/opt/CrushFTP10" -e CRUSH_ADMIN_USER=crushadmin -e CRUSH_ADMIN_PASSWORD=crushadmin \
         -e CRUSH_ADMIN_PROTOCOL=http -e CRUSH_ADMIN_PORT=8080
     started legacy "legacy: a volume the old image made starts" || return
     capture logs legacy
-    expect "legacy: the volume mapped at /var/opt/CrushFTP10 is used" has "/config holds CrushFTP 10"
-    expect "legacy: it keeps CrushFTP 10" lacks "installing CrushMFT 27"
-    expect "legacy: the volume is given to crushftp" has "giving /config to 99:100"
-    expect "legacy: the old administrator gets its own password once" has "the old image set this administrator's password at every start"
-    expect "legacy: the template's crushadmin password is refused" has "CRUSH_ADMIN_PASSWORD holds a password everyone knows"
-    expect "legacy: the shipped BouncyCastle and Derby jars are replaced" has "plugins/lib now holds bcpkix-jdk18on"
-    expect "legacy: the newer build is installed over the old image's root files" eval 'has "files placed" && lacks "the update could not be installed"'
+    expect "legacy: the volume mapped at /var/opt/CrushFTP10 is used" has "/config contains CrushFTP 10"
+    expect "legacy: it stays on CrushFTP 10, and nothing is downloaded" eval 'lacks "installing" && lacks "downloading"'
+    expect "legacy: the start warns that CrushFTP 10 is at its end of life" has "CrushFTP 10 is at its end of life"
+    expect "legacy: the owner of the volume's files is changed" has "files and folders in /config to 99:100"
+    expect "legacy: the old administrator gets a new password once" has "the old image set this administrator's password at every start"
+    expect "legacy: the template's crushadmin password is refused" has "CRUSH_ADMIN_PASSWORD contains a default password that is public"
+    expect "legacy: the zip's BouncyCastle and Derby jars are replaced" has "plugins/lib now contains bcpkix-jdk18on"
+    expect "legacy: the BouncyCastle resource 10.8.5 loads is added" has "now provides it from plugins/lib/bcprov-jdk18on.jar"
+    expect "legacy: BouncyCastle loads" lacks "BCProxy:Failed to find"
     expect "legacy: nothing is refused for its owner" eval 'lacks "Permission denied" && lacks "permission denied" && lacks "AccessDenied"'
+    capture inside legacy sh -c 'for jar in /usr/local/lib/crushftp-image/libraries/*.jar; do
+            name=${jar##*/}; cmp "$jar" "/config/plugins/lib/${name%-[0-9]*}.jar" || exit 1; done'
+    expect "legacy: plugins/lib contains every jar in the image" eval '((RC == 0))'
     expect "legacy: CrushFTP 10 opens the old statistics database on Derby 10.17" booted legacy statsDB
     web_sign_in legacy crushadmin
     expect "legacy: the old password no longer signs in" lacks "<response>success</response>"
     web_sign_in legacy
     expect "legacy: the new password signs in" has "<response>success</response>"
+    sftp_upload legacy
+    expect "legacy: an SFTP user signs in and uploads" has "uploaded.txt"
+    capture inside legacy cat /config/CrushFTP.log
+    expect "legacy: CrushFTP 10 finds every class it loads" eval 'lacks "ClassNotFoundException" && lacks "NoClassDefFoundError" && lacks "NoSuchMethodError"'
 
     before=$(inside legacy cat /config/admin-password.txt)
     stop legacy
@@ -415,11 +433,13 @@ scenario_legacy() {
     started legacy "legacy: the volume starts again" || return
     capture logs legacy
     expect "legacy: the reset happens once" eval '[[ $(count "the old image set this administrator") -eq 1 ]]'
+    expect "legacy: a second start changes nothing in plugins/lib" eval '[[ $(count "plugins/lib now contains") -eq 1 ]]'
+    expect "legacy: each start warns once that CrushFTP 10 is at its end of life" eval '[[ $(count "CrushFTP 10 is at its end of life") -eq 2 ]]'
     capture inside legacy cat /config/admin-password.txt
     expect "legacy: the password stays as it was" eval '[[ $OUT == "$before" ]]'
     stop legacy
     derby_version "$volume" statsDB
-    expect "legacy: Derby 10.17 opens the 10.12 statistics database and keeps its format" eval 'grep -Eq "^10\.12 *$" <<<"$OUT"'
+    expect "legacy: Derby 10.17 opens the 10.12 statistics database without changing its format" eval 'grep -Eq "^10\.12 *$" <<<"$OUT"'
 }
 
 # An installed 11 made to look older, so a start finds a newer build.
@@ -442,13 +462,13 @@ scenario_update() {
     stop update-held
     engine rm -f "$RUN_ID-update-held" >/dev/null
     capture engine run --rm -v "$volume:/config" --entrypoint java "$IMAGE" "${HELPER[@]}" build /config
-    expect "update: a held volume keeps its build" eval 'has "$aged"'
+    expect "update: with CRUSHFTP_UPDATES=off the build stays the same" eval 'has "$aged"'
 
     engine start "$RUN_ID-update" >/dev/null
     started update "update: the aged volume starts" || return
     capture logs update
     expect "update: a newer build is found" has "is installed)"
-    expect "update: it is installed over the program files" has "files placed"
+    expect "update: it is installed over the program files" has "files installed"
     expect "update: the replaced files are backed up" has "replaced files are in backup/image/"
     expect "update: older backups are pruned" has "older backups deleted, the newest 3 kept"
     capture inside update ls /config/backup/image
@@ -458,31 +478,48 @@ scenario_update() {
     capture inside update ls /config/users/MainUsers
     expect "update: users stay" has "crushadmin"
     stop update
+
+    # The same volume without its program files.
+    engine run --rm --user 99:100 -v "$volume:/v" --entrypoint sh "$IMAGE" -c '
+        cd /v && mkdir -p backup/gone && mv CrushFTP.jar plugins WebInterface backup/gone/' || die "the program files could not be moved away"
+    capture engine run --rm --name "$RUN_ID-bare" -v "$volume:/config" "$IMAGE"
+    expect "update: settings without a program stop the start" eval '((RC != 0)) && has "but no CrushFTP or CrushMFT program"'
+    start bare -v "$volume:/config" -e CRUSHFTP_UPGRADE=27
+    started bare "update: CRUSHFTP_UPGRADE=27 installs CrushMFT 27 on that volume" || return
+    web_sign_in bare
+    expect "update: its administrator signs in on 27" has "<response>success</response>"
+    stop bare
 }
 
-# 10 to 11 and then 11 to 27, each asked for with CRUSHFTP_UPGRADE.
+# 10 to 11 and then 11 to 27, each with CRUSHFTP_UPGRADE.
 scenario_upgrade() {
-    local volume=$WORK/upgrade
+    local volume=$WORK/upgrade password=Upgrade-$RANDOM$RANDOM$RANDOM
+    have_ten upgrade || return
     mkdir -p "$volume"
+    ten "$volume" "$password"
+    owned_by_nobody "$volume"
     start upgrade -v "$volume:/config" -e CRUSHFTP_VERSION=10
-    started upgrade "upgrade: a new 10 volume starts" || return
+    started upgrade "upgrade: an installed 10 starts with CRUSHFTP_VERSION=10" || return
+    expect "upgrade: CrushFTP 10 makes its statistics database" booted upgrade statsDB
     stop upgrade
+    derby_version "$volume" statsDB
+    expect "upgrade: Derby 10.17 made the statistics database" eval 'grep -Eq "^10\.17 *$" <<<"$OUT"'
 
     start upgrade -v "$volume:/config" -e CRUSHFTP_VERSION=27
     started upgrade "upgrade: the 10 volume starts with CRUSHFTP_VERSION=27" || return
     capture logs upgrade
-    expect "upgrade: CRUSHFTP_VERSION does not move an installed volume" has "this one keeps CrushFTP 10"
+    expect "upgrade: CRUSHFTP_VERSION does not upgrade an installed volume" has "this volume stays on CrushFTP 10"
     stop upgrade
 
     start upgrade -v "$volume:/config" -e CRUSHFTP_UPGRADE=11
-    started upgrade "upgrade: 10 moves to 11" || return
+    started upgrade "upgrade: 10 is upgraded to 11" || return
     capture logs upgrade
-    expect "upgrade: the move to 11 is announced" has "moving this volume from CrushFTP 10 to CrushFTP 11"
-    expect "upgrade: 10's program files are set aside" has "program entries moved to backup/image/CrushFTP10-"
-    expect "upgrade: 11 keeps the image's Derby, which made 10's databases" has "plugins/lib now holds derby "
+    expect "upgrade: the upgrade to 11 is logged" has "upgrading this volume from CrushFTP 10 to CrushFTP 11"
+    expect "upgrade: 10's program files are moved into backup/image" has "program entries moved to backup/image/CrushFTP10-"
+    expect "upgrade: 11 uses the image's Derby, which made 10's databases" has "plugins/lib now contains derby "
     capture engine run --rm -v "$volume:/config" --entrypoint java "$IMAGE" "${HELPER[@]}" build /config
     expect "upgrade: the volume runs 11" has "11 11."
-    web_sign_in upgrade
+    web_sign_in upgrade "$password"
     expect "upgrade: the administrator still signs in on 11" has "<response>success</response>"
     expect "upgrade: 11 opens the statistics database 10 made" booted upgrade statsDB
     stop upgrade
@@ -490,16 +527,16 @@ scenario_upgrade() {
     start upgrade -v "$volume:/config"
     started upgrade "upgrade: the 11 volume starts without CRUSHFTP_UPGRADE" || return
     capture logs upgrade
-    expect "upgrade: without CRUSHFTP_UPGRADE the volume stays on 11" eval 'has "holds CrushFTP 11" && lacks "moving this volume from CrushFTP 11"'
+    expect "upgrade: without CRUSHFTP_UPGRADE the volume stays on 11" eval 'has "contains CrushFTP 11" && lacks "upgrading this volume from CrushFTP 11"'
     stop upgrade
 
     start upgrade -v "$volume:/config" -e CRUSHFTP_UPGRADE=27
-    started upgrade "upgrade: 11 moves to 27" || return
+    started upgrade "upgrade: 11 is upgraded to 27" || return
     capture logs upgrade
-    expect "upgrade: the move to 27 is announced" has "moving this volume from CrushFTP 11 to CrushMFT 27"
+    expect "upgrade: the upgrade to 27 is logged" has "upgrading this volume from CrushFTP 11 to CrushMFT 27"
     capture inside upgrade test -f /config/CrushMFT.jar
     expect "upgrade: CrushMFT 27 is at the top" eval '((RC == 0))'
-    web_sign_in upgrade
+    web_sign_in upgrade "$password"
     expect "upgrade: the administrator signs in on 27" has "<response>success</response>"
     stop upgrade
 }
@@ -507,21 +544,30 @@ scenario_upgrade() {
 scenario_volumes() {
     mkdir -p "$WORK/one" "$WORK/two"
     capture engine run --rm --name "$RUN_ID-double" -v "$WORK/one:/config" -v "$WORK/two:/var/opt/CrushFTP10" "$IMAGE"
-    expect "volumes: two volumes mapped onto /config are refused" eval '((RC != 0)) && has "volumes are mapped onto /config"'
+    expect "volumes: two volumes mapped to /config are refused" eval '((RC != 0)) && has "volumes are mapped to /config"'
     capture engine run --rm --name "$RUN_ID-version" -e CRUSHFTP_VERSION=12 "$IMAGE"
-    expect "volumes: an unknown CRUSHFTP_VERSION is refused" eval '((RC != 0)) && has "CRUSHFTP_VERSION must be 10, 11 or 27"'
+    expect "volumes: an unknown CRUSHFTP_VERSION is refused" eval '((RC != 0)) && has "CRUSHFTP_VERSION must be 27, 11 or 10"'
+    capture engine run --rm --name "$RUN_ID-ten" -e CRUSHFTP_VERSION=10 "$IMAGE"
+    expect "volumes: CrushFTP 10 on an empty volume is refused, and nothing is downloaded" \
+        eval '((RC != 0)) && has "only from your own copy of CrushFTP10.zip" && lacks "downloading"'
+    fetch_zip 11
+    mkdir -p "$WORK/wrong10"
+    cp "$WORK/zips/CrushFTP11.zip" "$WORK/wrong10/CrushFTP10.zip"
+    capture engine run --rm --name "$RUN_ID-wrong10" -v "$WORK/wrong10:/config" -e CRUSHFTP_VERSION=10 "$IMAGE"
+    expect "volumes: a CrushFTP10.zip that is not CrushFTP 10's is refused" \
+        eval '((RC != 0)) && has "CrushFTP10.zip did not pass its checks" && lacks "files installed"'
     capture engine run --rm --name "$RUN_ID-memory" -e CRUSHFTP_MEMORY=lots "$IMAGE"
-    expect "volumes: an unreadable CRUSHFTP_MEMORY is refused" eval '((RC != 0)) && has "CRUSHFTP_MEMORY takes a size"'
+    expect "volumes: an unreadable CRUSHFTP_MEMORY is refused" eval '((RC != 0)) && has "CRUSHFTP_MEMORY must be a size"'
     capture engine run --rm --name "$RUN_ID-updates" -e CRUSHFTP_UPDATES=maybe "$IMAGE"
     expect "volumes: an unknown CRUSHFTP_UPDATES is refused" eval '((RC != 0)) && has "CRUSHFTP_UPDATES must be on or off"'
     local esc=$'\e'
     capture engine run --rm --name "$RUN_ID-banner" -e CRUSHFTP_VERSION=12 "$IMAGE"
-    expect "volumes: the banner names the image and its maintainer" eval 'has "CrushFTP dev" && has "by MarkusMcNugen, author and maintainer"'
+    expect "volumes: the banner shows the image and its maintainer" eval 'has "CrushFTP dev" && has "by MarkusMcNugen, author and maintainer"'
     capture engine run --rm --name "$RUN_ID-plain" -e NO_COLOR=1 -e CRUSHFTP_VERSION=12 "$IMAGE"
     expect "volumes: NO_COLOR leaves every color out" eval 'has "by MarkusMcNugen" && lacks "$esc"'
     capture engine run --rm --name "$RUN_ID-nobanner" -e IMAGE_BANNER=off -e CRUSHFTP_VERSION=12 "$IMAGE"
     expect "volumes: IMAGE_BANNER=off leaves the banner out" eval 'lacks "MarkusMcNugen"'
-    # A stand-in for curl answers as Docker Hub's tag listing does, so the
+    # A stand-in for curl prints a tag listing like Docker Hub's, so the
     # newer-image check runs without the network.
     local tags='{"count":5,"next":null,"previous":null,"results":[{"name":"latest"},{"name":"2"},{"name":"2.10.0"},{"name":"2.9.1"},{"name":"3"}]}'
     mkdir -p "$WORK/hub"
@@ -531,17 +577,17 @@ scenario_volumes() {
     printf '3.0.0\n' >"$WORK/hub/major"
     capture engine run --rm --name "$RUN_ID-newer" -e CRUSHFTP_VERSION=12 -v "$WORK/hub/curl:/usr/bin/curl:ro" \
         -v "$WORK/hub/older:/usr/local/lib/crushftp-image/version:ro" "$IMAGE"
-    expect "volumes: the banner names a newer image of the same major" \
-        eval 'has "a newer image, 2.10.0, is out: docker pull markusmcnugen/crushftp:2,"'
+    expect "volumes: the banner shows a newer image of the same major" \
+        eval 'has "a newer image, 2.10.0, is available: run docker pull markusmcnugen/crushftp:latest,"'
     capture engine run --rm --name "$RUN_ID-major" -e CRUSHFTP_VERSION=12 -v "$WORK/hub/curl:/usr/bin/curl:ro" \
         -v "$WORK/hub/major:/usr/local/lib/crushftp-image/version:ro" "$IMAGE"
     expect "volumes: a major with no tag on Docker Hub yet starts as usual" \
-        eval 'has "CrushFTP 3.0.0" && has "CRUSHFTP_VERSION must be 10, 11 or 27" && lacks "a newer image"'
+        eval 'has "CrushFTP 3.0.0" && has "CRUSHFTP_VERSION must be 27, 11 or 10" && lacks "a newer image"'
     start anonymous
     local i
     for ((i = 0; i < 30; i++)); do
         capture logs anonymous
-        has "anonymous volume" && break
+        has "unnamed volume" && break
         sleep 1
     done
     expect "volumes: a container with no volume mapped is warned" has "lost when this container is removed"
@@ -562,7 +608,7 @@ scenario_hardened() {
     expect "hardened: ports below 1024 open" logged hardened "PORT=21"
     capture engine stop -t 120 "$RUN_ID-hardened"
     capture engine inspect -f '{{.State.ExitCode}}' "$RUN_ID-hardened"
-    expect "hardened: a stop still reaches the server" eval '[[ $OUT == 143 ]]'
+    expect "hardened: a stop still ends the server with its own shutdown" eval '[[ $OUT == 143 ]]'
 }
 
 main() {

@@ -56,19 +56,19 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /*
- * The image's helper for CrushFTP 10 and 11 and CrushMFT 27 downloads,
- * called by the start script:
+ * The image's helper for CrushFTP 10 and 11 and CrushMFT 27, called by the
+ * start script:
  *
  *   build <folder, jar or zip>           prints "<major> <build>", as "11 11.5.5_148"
- *   staged <folder>                      prints the 27 build staged for the next start, if any
+ *   staged <folder>                      prints the 27 build prepared for the next start, if any
  *   check <zip> <major>                  tests a download, then prints its major and build
  *   newer <build> <build>                exits 0 when the first build is newer, 1 when not
- *   install <zip> <folder> fresh|update  installs a checked 10 or 11 download
- *   stage <zip> <folder>                 stages a checked 27 download for CrushLauncher
- *   place <folder>                       puts the staged 27 version at the top of a new folder
+ *   install <zip> <folder> fresh|update  installs a checked 10 or 11 zip
+ *   stage <zip> <folder>                 prepares a checked 27 download for CrushLauncher
+ *   place <folder>                       installs the prepared 27 version at the top of a new folder
  *   setaside <folder>                    moves a 10 or 11 install's program files into backup/image/
  *   admin <folder> <user>                makes or resets the administrator, password on stdin
- *   libraries <folder> <jars>            puts the image's jars into plugins/lib: all on 10, Derby's on 11
+ *   libraries <folder> <jars>            copies the image's jars into plugins/lib: all on 10, Derby's on 11
  *
  * A refusal prints its reason on stderr and exits 2.
  */
@@ -210,7 +210,7 @@ public final class CrushImage {
         }
     }
 
-    /** A product's major version, the folder its zip holds, and its main jar. */
+    /** A product's major version, the folder in its zip, and its main jar. */
     enum Product {
         CRUSHFTP_10(10, "CrushFTP10", "CrushFTP.jar"),
         CRUSHFTP_11(11, "CrushFTP11", "CrushFTP.jar"),
@@ -248,7 +248,7 @@ public final class CrushImage {
                         return product;
                     }
                 }
-                throw new Refusal(zip + " holds " + printable(first) + ", not a CrushFTP or CrushMFT folder");
+                throw new Refusal(zip + " contains " + printable(first) + ", not a CrushFTP or CrushMFT folder");
             }
         }
     }
@@ -291,7 +291,7 @@ public final class CrushImage {
                     return buildOf(file);
                 }
             }
-            throw new Refusal(path + " holds no CrushFTP.jar or CrushMFT.jar");
+            throw new Refusal(path + " contains no CrushFTP.jar or CrushMFT.jar");
         }
         try (ZipFile zip = new ZipFile(path.toFile())) {
             ZipEntry status = zip.getEntry(SERVER_STATUS);
@@ -328,7 +328,7 @@ public final class CrushImage {
         throw new Refusal("the jar has no " + SERVER_STATUS);
     }
 
-    /** ServerStatus holds the version as "Version 11.5.5" and the build number as "_148". */
+    /** ServerStatus contains the version as "Version 11.5.5" and the build number as "_148". */
     static Build serverStatusBuild(byte[] classFile) throws Refusal, IOException {
         Set<String> versions = new HashSet<>();
         Set<String> numbers = new HashSet<>();
@@ -343,7 +343,7 @@ public final class CrushImage {
             }
         }
         if (versions.size() != 1 || numbers.size() != 1) {
-            throw new Refusal("ServerStatus names " + versions.size() + " versions and "
+            throw new Refusal("ServerStatus contains " + versions.size() + " versions and "
                     + numbers.size() + " build numbers, not one of each");
         }
         return Build.parse(versions.iterator().next() + "_" + numbers.iterator().next());
@@ -422,7 +422,7 @@ public final class CrushImage {
             }
             Build build = serverStatusBuild(serverStatusOf(jar.toByteArray()));
             if (build.major() != product.major) {
-                throw new Refusal("the zip holds " + build + ", not a " + product.major + " build");
+                throw new Refusal("the zip contains " + build + ", not a " + product.major + " build");
             }
             Release release = null;
             if (product == Product.CRUSHMFT_27) {
@@ -431,7 +431,7 @@ public final class CrushImage {
                 }
                 release = Release.verify(releaseText.toByteArray(), product);
                 if (!release.version().equals(build)) {
-                    throw new Refusal("release.txt names " + release.version() + " but CrushMFT.jar is " + build);
+                    throw new Refusal("release.txt is for " + release.version() + " but CrushMFT.jar is " + build);
                 }
                 for (FileLine line : release.files().values()) {
                     Entry entry = files.get(line.path());
@@ -440,10 +440,10 @@ public final class CrushImage {
                     }
                     if (entry.zip().getSize() != line.size()) {
                         throw new Refusal(printable(line.path()) + " is " + entry.zip().getSize()
-                                + " bytes, release.txt says " + line.size());
+                                + " bytes, and release.txt lists " + line.size());
                     }
                     if (!entry.sha256().equals(line.sha256())) {
-                        throw new Refusal(printable(line.path()) + " is not the file release.txt names (SHA-256)");
+                        throw new Refusal(printable(line.path()) + " is not the file listed in release.txt (its SHA-256 is different)");
                     }
                 }
             }
@@ -458,7 +458,7 @@ public final class CrushImage {
         }
         String[] parts = name.split("/", -1);
         if (!parts[0].equals(folder)) {
-            throw new Refusal("the zip holds " + printable(name) + " outside " + folder + "/");
+            throw new Refusal("the zip contains " + printable(name) + " outside " + folder + "/");
         }
         StringBuilder relative = new StringBuilder();
         for (int index = 1; index < parts.length; index++) {
@@ -495,7 +495,7 @@ public final class CrushImage {
             }
         }
         if (entry.getSize() < 0 || size != entry.getSize()) {
-            throw new Refusal(printable(entry.getName()) + " is " + size + " bytes, the zip says " + entry.getSize());
+            throw new Refusal(printable(entry.getName()) + " is " + size + " bytes, and the zip lists " + entry.getSize());
         }
         if (entry.getCrc() < 0 || crc.getValue() != entry.getCrc()) {
             throw new Refusal(printable(entry.getName()) + " does not match its CRC");
@@ -509,8 +509,8 @@ public final class CrushImage {
 
     /**
      * CrushMFT's signed list of its program files. The root keys are the
-     * ones CrushLauncher.jar carries; a root signs the release key, which
-     * signs the list.
+     * ones in CrushLauncher.jar; a root signs the release key, which signs
+     * the list.
      */
     record Release(Build version, Map<String, FileLine> files, byte[] text) {
 
@@ -549,7 +549,7 @@ public final class CrushImage {
             String rootKey = ROOTS.get(root);
             if (rootKey == null) {
                 throw new Refusal("release.txt's key is signed under the root " + printable(root)
-                        + ", which this image does not know");
+                        + ", which is not one of the roots in this image");
             }
             verifySignature(rootKey, "key\t" + key + "\nkey_public\t" + keyPublic + "\nkey_valid\t"
                     + valid.get(0) + "\t" + valid.get(1) + "\n", single(block, "root_sig"),
@@ -640,7 +640,7 @@ public final class CrushImage {
         }
     }
 
-    /** Files an owner may have changed, kept as they are when an update brings its own. */
+    /** Files an owner may have changed. An update does not replace one that exists. */
     static final Set<String> KEPT = Set.of("mime_types.txt", "expired.html", "favicon.ico", "logo.png",
             "AttachmentRedirectorSettings.xml", "crushftp_init.sh", "CrushFTP.command", "Info.plist",
             "win_service.jar");
@@ -658,7 +658,7 @@ public final class CrushImage {
     static String install(Download download, Path folder, boolean update)
             throws Refusal, IOException, GeneralSecurityException {
         if (download.product() == Product.CRUSHMFT_27) {
-            throw new Refusal("CrushMFT 27 is staged for its launcher, not installed");
+            throw new Refusal("CrushMFT 27 is prepared for its launcher, not installed");
         }
         Build before = update && Files.isRegularFile(folder.resolve("CrushFTP.jar"), LinkOption.NOFOLLOW_LINKS)
                 ? buildOf(folder) : null;
@@ -709,7 +709,7 @@ public final class CrushImage {
             }
             if (!Files.isWritable(existing)) {
                 throw new Refusal(existing + " cannot be written by the user the image runs CrushFTP as,"
-                        + " so " + printable(relative) + " could not be put in place; nothing was changed");
+                        + " so " + printable(relative) + " could not be installed; nothing was changed");
             }
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                 replaced.add(relative);
@@ -740,7 +740,7 @@ public final class CrushImage {
                     StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         }
         deleteTree(staging);
-        return download.build() + ": " + placed.size() + " files placed, " + kept + " kept as they were; " + backup;
+        return download.build() + ": " + placed.size() + " files installed, " + kept + " not changed; " + backup;
     }
 
     /**
@@ -753,8 +753,8 @@ public final class CrushImage {
         Path updates = folder.resolve("backup/updates");
         String version = download.build().toString();
         if (markedBad(updates, version)) {
-            throw new Refusal(version + " is marked bad on this volume (backup/updates/bad), so it is not staged"
-                    + " again; CrushMFT's update screen can allow it");
+            throw new Refusal(version + " is marked bad on this volume (backup/updates/bad), so it is not prepared"
+                    + " again; you can allow it on CrushMFT's update screen");
         }
         Path done = updates.resolve("v" + version);
         if (!Files.isRegularFile(done.resolve("complete"), LinkOption.NOFOLLOW_LINKS)) {
@@ -825,13 +825,13 @@ public final class CrushImage {
         }
         String version = staged(folder);
         if (version.isEmpty()) {
-            throw new Refusal("no complete version is staged in " + folder.resolve("backup/updates"));
+            throw new Refusal("no complete version is prepared in " + folder.resolve("backup/updates"));
         }
         Path from = folder.resolve("backup/updates/v" + version);
         byte[] text = Files.readAllBytes(from.resolve("release.txt"));
         Release release = Release.verify(text, Product.CRUSHMFT_27);
         if (!release.version().toString().equals(version)) {
-            throw new Refusal(folder.relativize(from) + " holds release " + release.version() + ", not " + version);
+            throw new Refusal(folder.relativize(from) + " contains release " + release.version() + ", not " + version);
         }
         List<FileLine> lines = new ArrayList<>(release.files().values());
         lines.sort(Comparator.comparing((FileLine line) -> line.path().equals(Product.CRUSHMFT_27.jar)));
@@ -845,7 +845,7 @@ public final class CrushImage {
         }
         Files.write(folder.resolve("release.txt"), text, StandardOpenOption.CREATE_NEW);
         Files.delete(folder.resolve("backup/updates/next"));
-        return version + ": " + lines.size() + " files placed at the top";
+        return version + ": " + lines.size() + " files installed at the top of the volume";
     }
 
     /** Copies a file to a new one and returns the SHA-256 of what it copied. */
@@ -862,7 +862,7 @@ public final class CrushImage {
         return HexFormat.of().formatHex(sha256.digest());
     }
 
-    /** The top-level names a CrushFTP 10 or 11 download holds besides users/. */
+    /** The top-level names of a CrushFTP 10 or 11 program, without users/. */
     static final List<String> PROGRAM = List.of("CrushFTP.jar", "CrushFTP.exe", "CrushFTP.command",
             "crushftp_init.sh", "install_readme_linux.txt", "install_readme_macos.txt",
             "install_readme_windows.txt", "OSX_scripts", "plugins", "WebInterface");
@@ -875,7 +875,7 @@ public final class CrushImage {
     static String setAside(Path folder) throws Refusal, IOException {
         Build build = buildOf(folder);
         if (build.major() > 11) {
-            throw new Refusal(folder + " runs " + build + "; only CrushFTP 10 and 11 program files are set aside");
+            throw new Refusal(folder + " contains " + build + "; only CrushFTP 10 and 11 program files are moved into backup/image/");
         }
         Path aside = folder.resolve("backup/image/CrushFTP" + build.major() + "-" + build + "-program");
         if (Files.exists(aside, LinkOption.NOFOLLOW_LINKS)) {
@@ -917,7 +917,7 @@ public final class CrushImage {
             }
         }
         if (jar == null) {
-            throw new Refusal(folder + " holds no CrushFTP.jar or CrushMFT.jar");
+            throw new Refusal(folder + " contains no CrushFTP.jar or CrushMFT.jar");
         }
         String mainClass;
         try (JarFile file = new JarFile(jar.toFile())) {
@@ -925,25 +925,25 @@ public final class CrushImage {
             mainClass = manifest == null ? null : manifest.getMainAttributes().getValue("Main-Class");
         }
         if (mainClass == null) {
-            throw new Refusal(jar + " names no Main-Class");
+            throw new Refusal(jar + " has no Main-Class");
         }
         URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, ClassLoader.getPlatformClassLoader());
         loader.loadClass(mainClass).getMethod("main", String[].class)
                 .invoke(null, (Object) new String[] {"-A", user, password});
     }
 
-    /** A jar the image carries, named <artifact>-<version>.jar as Maven Central names it. */
+    /** The file name of a jar in the image: <artifact>-<version>.jar, as on Maven Central. */
     static final Pattern LIBRARY = Pattern.compile("([a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*)-(\\d{1,9}(?:\\.\\d{1,9})+)\\.jar");
 
     /**
-     * Puts the jars the image carries into plugins/lib as <artifact>.jar:
+     * Copies the jars in the image into plugins/lib as <artifact>.jar:
      * every one of them on CrushFTP 10, recording in .image/derby that the
      * volume's databases run on the image's Derby, and on CrushFTP 11 only
      * the Derby jars, when that record exists, since Derby cannot open a
      * database a newer Derby made. A jar with the same bytes, or with a
-     * newer Bundle-Version than the one carried, stays as it is. On 10 it
-     * then supplies the BouncyCastle resource the Common class asks for.
-     * Returns one line for each change made.
+     * newer Bundle-Version than the image's, is not replaced. On 10 it then
+     * adds the BouncyCastle resource the Common class loads. Returns one
+     * line for each change made.
      */
     static List<String> libraries(Path folder, Path jars) throws Refusal, IOException {
         List<String> changes = new ArrayList<>();
@@ -962,7 +962,7 @@ public final class CrushImage {
             carried = listing.sorted().toList();
         }
         if (carried.isEmpty()) {
-            throw new Refusal(jars + " holds no jars");
+            throw new Refusal(jars + " contains no jars");
         }
         List<String> placed = new ArrayList<>();
         String derby = null;
@@ -982,7 +982,7 @@ public final class CrushImage {
             Path target = lib.resolve(artifact + ".jar");
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                 if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
-                    throw new Refusal(folder.relativize(target) + " is not a plain file; nothing was put in its place");
+                    throw new Refusal(folder.relativize(target) + " is not a plain file, so it was not replaced");
                 }
                 if (Files.mismatch(jar, target) == -1) {
                     continue;
@@ -999,7 +999,7 @@ public final class CrushImage {
             placed.add(artifact + " " + version);
         }
         if (!placed.isEmpty()) {
-            changes.add(build + ": plugins/lib now holds " + String.join(", ", placed) + " from the image");
+            changes.add(build + ": plugins/lib now contains " + String.join(", ", placed) + " from the image");
         }
         if (build.major() == 10) {
             if (derby != null && !Files.isRegularFile(record, LinkOption.NOFOLLOW_LINKS)) {
@@ -1048,12 +1048,12 @@ public final class CrushImage {
 
     /**
      * CrushFTP 10 loads BouncyCastle through its class path as a resource
-     * whose name its Common class fixes (/bcprov-jdk18on-1.80.jar in
-     * 10.8.5_16), and its zip holds no such resource, so SFTP and PGP
-     * cannot start without one. Unless another jar in plugins/lib provides
-     * it, this keeps plugins/lib/<name>-resource.jar holding the bytes of
-     * plugins/lib/bcprov-jdk18on.jar under that name, as long as that jar's
-     * Bundle-Version is at least the one named.
+     * whose name is fixed in its Common class (/bcprov-jdk18on-1.80.jar in
+     * 10.8.5_16). Its zip does not include that resource, and SFTP and PGP
+     * cannot start without it. Unless another jar in plugins/lib provides
+     * it, this writes plugins/lib/<name>-resource.jar, with the bytes of
+     * plugins/lib/bcprov-jdk18on.jar under that name, when that jar's
+     * Bundle-Version is at least the version in the name.
      */
     static String bouncyCastle(Path folder, Build build) throws Refusal, IOException {
         Matcher name = null;
@@ -1096,11 +1096,11 @@ public final class CrushImage {
         }
         Path shipped = lib.resolve("bcprov-jdk18on.jar");
         if (!Files.isRegularFile(shipped, LinkOption.NOFOLLOW_LINKS)) {
-            return build + " asks for " + entry + " and plugins/lib has no bcprov-jdk18on.jar to supply it";
+            return build + " needs " + entry + ", and plugins/lib has no bcprov-jdk18on.jar to make it from";
         }
         String bundle = bundleVersion(shipped);
         if (bundle == null || compareVersions(bundle, version) < 0) {
-            return build + " asks for BouncyCastle " + version + " and plugins/lib/bcprov-jdk18on.jar is "
+            return build + " needs BouncyCastle " + version + ", and plugins/lib/bcprov-jdk18on.jar is "
                     + bundle + "; nothing was added";
         }
         byte[] bytes = Files.readAllBytes(shipped);
@@ -1131,7 +1131,7 @@ public final class CrushImage {
             out.closeEntry();
         }
         Files.move(pending, resource, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        return build + " asks for " + entry + ", which its zip lacks: " + folder.relativize(resource)
+        return build + " needs " + entry + ", which its zip does not include: " + folder.relativize(resource)
                 + " now provides it from plugins/lib/bcprov-jdk18on.jar (Bundle-Version " + bundle + ")";
     }
 
@@ -1149,11 +1149,11 @@ public final class CrushImage {
         return 0;
     }
 
-    /** Update backups in backup/image/, named <before>-before-<after>-<UTC time>.zip. */
+    /** The file names of update backups in backup/image/: <before>-before-<after>-<UTC time>.zip. */
     static final int BACKUPS_KEPT = 3;
     static final Pattern BACKUP_NAME = Pattern.compile(".+-before-.+-(\\d{8}-\\d{6})\\.zip");
 
-    /** Deletes all but the newest BACKUPS_KEPT update backups, and says how many went. */
+    /** Deletes all but the newest BACKUPS_KEPT update backups, and returns how many as text for the log. */
     static String pruneBackups(Path directory) throws IOException {
         List<Path> backups;
         try (var listing = Files.list(directory)) {

@@ -10,7 +10,8 @@ weight: 2
 | Path | Contents |
 |---|---|
 | `CrushMFT.jar`, `CrushLauncher.jar`, `release.txt` | CrushMFT 27: the server, the launcher that starts and updates it, and the signed list of every file in the version. |
-| `CrushFTP.jar` | CrushFTP 10 or 11 |
+| `CrushFTP.jar` | CrushFTP 10 or 11: the server. |
+| `CrushFTP10.zip` | Your own copy of CrushFTP 10's zip, if you installed version 10 from it. The image does not change or delete it. |
 | `plugins/`, `WebInterface/` | The plugins and their libraries, and the web interface. |
 
 ## What CrushFTP saves
@@ -33,7 +34,7 @@ weight: 2
 | `.image/download/` | A download while it is checked; deleted once it is installed or rejected. |
 | `.image/upgrade` | The version an upgrade is changing to, while the upgrade runs. |
 | `.image/derby` | The record that the volume ran CrushFTP 10 with the image's Derby, so the volume still uses that Derby after an upgrade to 11. |
-| `backup/image/<old>-before-<new>-<time>.zip` | The files a CrushFTP 10 or 11 update replaced. Only the 3 newest zips are saved. |
+| `backup/image/<old>-before-<new>-<time>.zip` | The files a CrushFTP 11 update replaced, or a CrushFTP 10 update by an earlier version of the image. An update saves only the 3 newest zips. |
 | `backup/image/CrushFTP<version>-<build>-program/` | The program files moved here by an upgrade to a newer version. |
 | `backup/updates/v<build>/`, `backup/updates/next` | CrushMFT 27 builds prepared for its launcher, and the one it installs at its next start. |
 | `backup/updates/bad` | Builds that CrushMFT's launcher marked as bad; the image never prepares them again. |

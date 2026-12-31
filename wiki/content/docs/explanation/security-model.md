@@ -13,7 +13,7 @@ The start script runs as root only to make `PUID:PGID` the owner of the volume a
 
 ## Checked downloads
 
-The image does not contain CrushFTP, so everything a start installs is downloaded from crushftp.com, over HTTPS only, and checked before anything is installed: the CRC-32 and size of every file in the zip, file names that cannot put a file outside the CrushFTP folder, the version that was set, and a build newer than the installed one ([Versions And Updates](../../reference/versions-and-updates/#the-checks-on-every-download)). CrushFTP 10 and 11 downloads are not signed, so for them the checks prove that the zip is complete and safe to unpack, not who made it.
+The image does not contain CrushFTP, so everything a start installs is downloaded from crushftp.com, over HTTPS only, and checked before anything is installed: the CRC-32 and size of every file in the zip, file names that cannot put a file outside the CrushFTP folder, the version that was set, and a build newer than the installed one ([Versions And Updates](../../reference/versions-and-updates/#the-checks-on-every-download)). CrushFTP 11's download is not signed, and neither is your own copy of CrushFTP 10's zip, so for them the checks prove that the zip is complete and safe to unpack, not who made it.
 
 ## Signed releases
 
